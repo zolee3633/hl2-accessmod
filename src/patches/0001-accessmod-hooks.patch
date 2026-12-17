@@ -1,0 +1,205 @@
+diff --git a/src/game/client/cdll_client_int.cpp b/src/game/client/cdll_client_int.cpp
+index b9d517f..89b17d5 100644
+--- a/src/game/client/cdll_client_int.cpp
++++ b/src/game/client/cdll_client_int.cpp
+@@ -58,6 +58,7 @@
+ #include "igameevents.h"
+ #include "datacache/idatacache.h"
+ #include "datacache/imdlcache.h"
++#include "accessmod/accessmod_client.h"
+ #include "kbutton.h"
+ #include "tier0/icommandline.h"
+ #include "gamerules_register.h"
+@@ -1160,6 +1161,7 @@ bool CHLClient::ReplayPostInit()
+ void CHLClient::PostInit()
+ {
+ 	IGameSystem::PostInitAllSystems();
++	AccessMod_ClientInit();
+ 
+ #ifdef SIXENSE
+ 	// allow sixnese input to perform post-init operations
+@@ -1200,6 +1202,7 @@ void CHLClient::PostInit()
+ //-----------------------------------------------------------------------------
+ void CHLClient::Shutdown( void )
+ {
++	AccessMod_ClientShutdown();
+     if (g_pAchievementsAndStatsInterface)
+     {
+         g_pAchievementsAndStatsInterface->ReleasePanel();
+@@ -1639,6 +1642,7 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
+ 	ResetToneMapping(1.0);
+ 
+ 	IGameSystem::LevelInitPreEntityAllSystems(pMapName);
++	AccessMod_ClientLevelInit( pMapName );
+ 
+ #ifdef USES_ECON_ITEMS
+ 	GameItemSchema_t *pItemSchema = ItemSystem()->GetItemSchema();
+diff --git a/src/game/client/client_episodic.vpc b/src/game/client/client_episodic.vpc
+index 8236385..9aa2f9e 100644
+--- a/src/game/client/client_episodic.vpc
++++ b/src/game/client/client_episodic.vpc
+@@ -16,6 +16,7 @@ $Configuration
+ 	{
+ 		$AdditionalIncludeDirectories	".\hl2;.\hl2\elements;$SRCDIR\game\shared\hl2;$SRCDIR\game\shared\episodic;..\..\public;$BASE"
+ 		$PreprocessorDefinitions		"$BASE;HL2_CLIENT_DLL;HL2_EPISODIC"
++		$AdditionalOptions			"$BASE /utf-8"
+ 	}
+ }
+ 
+@@ -128,6 +129,17 @@ $Project "Client (Episodic)"
+ 			$File	"hl2\vgui_rootpanel_hl2.cpp"
+ 			$File	"episodic\c_npc_puppet.cpp"
+ 		}
++		$Folder	"AccessMod"
++		{
++			$File	"accessmod\speech.cpp"
++			$File	"accessmod\speech.h"
++			$File	"accessmod\mission_guide.cpp"
++			$File	"accessmod\mission_guide.h"
++			$File	"accessmod\scene_guide.cpp"
++			$File	"accessmod\scene_guide.h"
++			$File	"accessmod\accessmod_client.cpp"
++			$File	"accessmod\accessmod_client.h"
++		}
+ 	}
+ 	
+ }
+diff --git a/src/game/server/gameinterface.cpp b/src/game/server/gameinterface.cpp
+index eb99cdf..5c99c2c 100644
+--- a/src/game/server/gameinterface.cpp
++++ b/src/game/server/gameinterface.cpp
+@@ -38,6 +38,7 @@
+ #include "textstatsmgr.h"
+ #include "bitbuf.h"
+ #include "saverestoretypes.h"
++#include "accessmod/accessmod_server.h"
+ #include "physics_saverestore.h"
+ #include "achievement_saverestore.h"
+ #include "tier0/vprof.h"
+@@ -586,6 +587,7 @@ bool CServerGameDLL::DLLInit( CreateInterfaceFn appSystemFactory,
+ 	// init each (seperated for ease of debugging)
+ 	if ( (engine = (IVEngineServer*)appSystemFactory(INTERFACEVERSION_VENGINESERVER, NULL)) == NULL )
+ 		return false;
++	AccessMod_ServerInit();
+ 	if ( (g_pVoiceServer = (IVoiceServer*)appSystemFactory(INTERFACEVERSION_VOICESERVER, NULL)) == NULL )
+ 		return false;
+ 	if ( (networkstringtable = (INetworkStringTableContainer *)appSystemFactory(INTERFACENAME_NETWORKSTRINGTABLESERVER,NULL)) == NULL )
+@@ -970,6 +972,7 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities,
+ 
+ 	ResetWindspeed();
+ 	UpdateChapterRestrictions( pMapName );
++	AccessMod_ServerLevelInit( pMapName );
+ 
+ 	if ( IsX360() && !background && (gpGlobals->maxClients == 1) && (g_nCurrentChapterIndex >= 0) )
+ 	{
+diff --git a/src/game/server/sceneentity.cpp b/src/game/server/sceneentity.cpp
+index f5c037e..1ef8ebc 100644
+--- a/src/game/server/sceneentity.cpp
++++ b/src/game/server/sceneentity.cpp
+@@ -34,6 +34,7 @@
+ #include "scripted.h"
+ #include "env_debughistory.h"
+ #include "team.h"
++#include "accessmod/accessmod_server.h" // AccessMod: jelenetesemenyek a kliensnek
+ 
+ #ifdef HL2_EPISODIC
+ #include "npc_alyx_episodic.h"
+@@ -1702,6 +1703,15 @@ bool CSceneEntity::GetSoundNameForPlayer( CChoreoEvent *event, CBasePlayer *play
+ //-----------------------------------------------------------------------------
+ void CSceneEntity::DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event, soundlevel_t iSoundlevel )
+ {
++	// AccessMod: beszedsor indulasa (beszelo bemondasa, hangtoken
++	// naplozasa a felirat-annotaciohoz).
++	if ( actor && event )
++	{
++		AccessMod_SceneEvent( 3, GetEntityName().ToCStr(), STRING( m_iszSceneFile ),
++			GetClassname(), actor->GetClassname(),
++			actor->GetEntityName().ToCStr(), event->GetParameters(), false );
++	}
++
+ 	// Emit sound
+ 	if ( actor )
+ 	{
+@@ -2609,6 +2619,11 @@ void CSceneEntity::StartPlayback( void )
+ 
+ 	m_OnStart.FireOutput( this, this, 0 );
+ 
++	// AccessMod: atvezeto jelenet indulasanak jelzese a kliensnek
++	// (bemondas a jelenetadatbazis alapjan, odavezetes szuneteltetese).
++	AccessMod_SceneEvent( 1, GetEntityName().ToCStr(), STRING( m_iszSceneFile ),
++		GetClassname(), "", "", "", false );
++
+ 	// Aysnchronously load speak sounds
+ 	CUtlSymbolTable prefetchSoundSymbolTable;
+ 	CUtlRBTree< SpeakEventSound_t > soundnames( 0, 0, SpeakEventSoundLessFunc );
+@@ -4389,6 +4404,10 @@ void CSceneEntity::OnSceneFinished( bool canceled, bool fireoutput )
+ 
+ 	LocalScene_Printf( "%s : %8.2f:  finished\n", STRING( m_iszSceneFile ), m_flCurrentTime );
+ 
++	// AccessMod: jelenet vege (canceled = megszakadt).
++	AccessMod_SceneEvent( 2, GetEntityName().ToCStr(), STRING( m_iszSceneFile ),
++		GetClassname(), "", "", "", canceled );
++
+ 	// Notify any listeners
+ 	int c = m_hNotifySceneCompletion.Count();
+ 	int i;
+diff --git a/src/game/server/server_episodic.vpc b/src/game/server/server_episodic.vpc
+index 81c9297..9777ae2 100644
+--- a/src/game/server/server_episodic.vpc
++++ b/src/game/server/server_episodic.vpc
+@@ -13,9 +13,10 @@ $Configuration
+ $Configuration
+ {
+ 	$Compiler
+ 	{
+ 		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\game\shared\hl2;$SRCDIR\game\shared\episodic;.\hl2;.\episodic"
+ 		$PreprocessorDefinitions		"$BASE;HL2_DLL;HL2_EPISODIC;USES_SAVERESTORE"
++		$AdditionalOptions			"$BASE /utf-8"
+ 	}
+ }
+ 
+@@ -282,6 +283,9 @@ $Project "Server (Episodic)"
+ 			$File	"hl2\func_bulletshield.cpp"
+ 			$File	"hl2\func_bulletshield.h"
+ 			$File	"episodic\npc_puppet.cpp"
++			$File	"accessmod\accessmod_server.cpp"
++			$File	"accessmod\accessmod_server.h"
++			$File	"accessmod\entity_dump.h"
+ 
+ 
+ 			$Folder	"unused"
+diff --git a/src/game/shared/hl2/hl2_usermessages.cpp b/src/game/shared/hl2/hl2_usermessages.cpp
+index 8b535e5..d8fd486 100644
+--- a/src/game/shared/hl2/hl2_usermessages.cpp
++++ b/src/game/shared/hl2/hl2_usermessages.cpp
+@@ -45,6 +45,10 @@ void RegisterUserMessages( void )
+ 	usermessages->Register( "LogoTimeMsg", 4 );
+ 	usermessages->Register( "AchievementEvent", -1 );
+ 	usermessages->Register( "UpdateJalopyRadar", -1 );
++	usermessages->Register( "AccessModScene", -1 ); // AccessMod: atvezeto jelenet esemeny (indulas/vege/beszedsor)
++	usermessages->Register( "AccessModTargets", -1 ); // AccessMod: celpontjeloltek a celzashoz
++	usermessages->Register( "AccessModScan", -1 ); // AccessMod: szkenner pillanatkep
++	usermessages->Register( "AccessModNavPath", -1 ); // AccessMod: odavezetes utvonala
+ 
+ #ifndef _X360
+ 	// NVNT register haptic user messages
+diff --git a/src/vpc_scripts/projects.vgc b/src/vpc_scripts/projects.vgc
+index e7bdba7..7f990dc 100644
+--- a/src/vpc_scripts/projects.vgc
++++ b/src/vpc_scripts/projects.vgc
+@@ -17,6 +17,7 @@ $Project "client"
+ {
+ 	"game\client\client_tf.vpc"			[$TF]
+ 	"game\client\client_hl2mp.vpc"		[$HL2MP]
++	"game\client\client_episodic.vpc"		[$EPISODIC]
+ }
+ 
+ $Project "fgdlib"
+@@ -52,6 +53,7 @@ $Project "server"
+ {
+ 	"game\server\server_tf.vpc"			[$TF]
+ 	"game\server\server_hl2mp.vpc"		[$HL2MP]
++	"game\server\server_episodic.vpc"		[$EPISODIC]
+ }
+ 
+ $Project "launcher_main"
