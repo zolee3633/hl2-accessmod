@@ -425,8 +425,14 @@ if (-not $iscc) {
     }
 }
 if ($iscc) {
-    Invoke-Step "Inno Setup telepítő fordítása" {
-        & $iscc "/DMyAppVersion=$Version" "$Root\installer\accessmod.iss"
+    $isccLog = "$Root\dist\iscc.log"
+    $isccOut = & $iscc "/DMyAppVersion=$Version" "$Root\installer\accessmod.iss" 2>&1
+    $isccOut | Set-Content $isccLog
+    $isccOut | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) {
+        $tail = ($isccOut | Select-Object -Last 30) -join "%0A"
+        Write-Host "::error title=Inno Setup hiba::$tail"
+        throw "Inno Setup telepítő fordítása sikertelen (exit $LASTEXITCODE)"
     }
 } elseif ($env:GITHUB_ACTIONS -eq "true") {
     # CI-ben a telepítő kötelező eredmény: csendes kihagyás helyett hiba,
