@@ -254,6 +254,8 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     } else {
         $new = $new -replace '</ClCompile>', '<AdditionalOptions>/permissive /Zc:implicitNoexcept-</AdditionalOptions></ClCompile>'
     }
+    # Új CRT: legacy stdio szimbólumok + hypot ütközés feloldása.
+    $new = $new -replace '</Link>', '<AdditionalDependencies>legacy_stdio_definitions.lib;legacy_stdio_wide_specifiers.lib;%(AdditionalDependencies)</AdditionalDependencies><AdditionalOptions>/FORCE:MULTIPLE %(AdditionalOptions)</AdditionalOptions></Link>'
     if ($new -ne $text) {
         Set-Content $_.FullName $new -NoNewline
         Write-Host "WX kikapcsolva: $($_.FullName)"
