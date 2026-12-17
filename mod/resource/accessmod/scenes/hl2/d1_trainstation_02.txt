@@ -1,0 +1,45 @@
+// Half-Life 2 - AccessMod jelenetleírások
+// Pálya: d1_trainstation_02 (Point Insertion - jelenetek a pályaudvaron kívül)
+//
+// A leírások a pálya ismert jelenetei alapján készültek, saját magyar
+// összefoglalással (nem a játék feliratszövegével). Az illesztés
+// egyelőre részleges (match_scene_contains): a pontos entitásneveket
+// és koreografiafájlokat az első játékbeli teszt naplója alapján
+// rögzítjük. Játékbeli igazolásra vár.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"scenes"
+{
+	"map"		"d1_trainstation_02"
+	"title"		"Point Insertion - jelenetek a pályaudvaron kívül"
+
+	"scene"
+	{
+		"id"		"trainstation02_doboz_rendor"
+		"title"		"A dobozos rendőr"
+		"description"		"Egy civilvédelmi rendőr megállít a folyosón. Szándékosan ledob egy üres üdítős dobozt, és megparancsolja, hogy szedd fel és dobd a kukába. Ez a Combine hatalmának apró, megalázó bemutatója."
+		"speakers"		"Civilvédelmi rendőr"
+		"dialogue"		"A rendőr rád parancsol, hogy vedd fel a dobozt és dobd a szemetesbe. Ha megteszed, gúnyosan továbbenged. Ha hozzávágod, megüt, és üldözőbe vesz."
+		"player_action"		"Te döntesz: engedelmeskedsz, vagy dacos leszel. Mindkettővel tovább tudsz menni."
+		"after"		"Menj tovább a folyosón a nagy kétszárnyú ajtó felé, ki a térre."
+		"duration_hint"		"kb. fél percig"
+		"match_scene_contains"		"metropolice"
+		"major"		"1"
+	}
+
+	"scene"
+	{
+		"id"		"trainstation02_breen_ter"
+		"title"		"Breen beszéde a téren"
+		"description"		"A pályaudvar előtti téren is Breen képernyős beszéde szól a város lakóihoz. A tér lezárva, katonák és kamerák figyelnek mindenkit."
+		"speakers"		"Dr. Breen a képernyőről"
+		"dialogue"		"Breen a Combine uralmának előnyeiről beszél, és arra figyelmeztet, hogy mindenki tartsa be a szabályokat."
+		"player_action"		"Haladhatsz közben: indulj jobbra az utcán a sikátor felé."
+		"after"		"Keresd meg a jobb oldali sikátort, és juss át a kerítésen a konténer és a tűzlétra segítségével."
+		"duration_hint"		"kb. egy percig, ismétlődve"
+		"match_scene_contains"		"breen"
+		"major"		"1"
+	}
+
+}
