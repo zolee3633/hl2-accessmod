@@ -195,6 +195,8 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     $new = $new -replace '<ConformanceMode>true</ConformanceMode>', '<ConformanceMode>false</ConformanceMode>'
     # Kikapcsolt kivételkezelés mellett a destruktorok deleteddé válnak (C4624/C2282).
     $new = $new -replace '<ExceptionHandling>false</ExceptionHandling>', '<ExceptionHandling>Sync</ExceptionHandling>'
+    # Release konfigurációban hiányozhat az elem: minden ClCompile-ba betesszük.
+    $new = $new -replace '</ClCompile>', '<ExceptionHandling>Sync</ExceptionHandling></ClCompile>'
     $new = $new -replace '_HAS_EXCEPTIONS=0;?', ''
     $new = $new -replace '/WX(?![-\w])', '/WX-'
     $new = $new -replace '/std:c\+\+\w+', ''
