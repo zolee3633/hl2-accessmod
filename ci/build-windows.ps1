@@ -130,6 +130,17 @@ foreach ($m in $copyMap) {
 Write-Host "AccessMod forrás bemásolva az SDK-ba."
 
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
+if ($env:GITHUB_ACTIONS -eq "true") {
+    # A régi VPC a solution írásához VS2010-es registrykulcsot keres;
+    # VS2022-es CI gépen ez hiányzik (ValveSoftware/source-sdk-2013#72).
+    foreach ($key in @(
+        "HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\10.0\VC\Projects\{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}",
+        "HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\10.0\Projects\{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}"
+    )) {
+        reg add $key /v DefaultProjectExtension /t REG_SZ /d vcproj /f | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "VPC registry-javítás sikertelen: $key" }
+    }
+}
 Invoke-Step "VPC: episodic projektek generálása" {
     Push-Location "$SdkDir\src"
     try {
