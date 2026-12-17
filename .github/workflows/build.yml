@@ -23,7 +23,7 @@ on:
       - ".github/workflows/build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   # Motorfüggetlen egységtesztek külön jobban: a Windows-build artifactja
@@ -85,3 +85,20 @@ jobs:
             dist/*.exe
             dist/accessmod_latest_version.txt
           if-no-files-found: error
+
+      - name: Release közzététele (telepítő + zip)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ github.event.inputs.version }}"
+          if (-not $version) { $version = "0.8.0" }
+          $tag = "v$version"
+          $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".zip", ".exe" } | ForEach-Object { $_.FullName }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --title "Half-Life 2 AccessMod $version" --notes "Akadálymentes telepítő és hordozható zip. Használati útmutató a repóban: HASZNALATI_UTMUTATO.md"
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release közzététele sikertelen" }
