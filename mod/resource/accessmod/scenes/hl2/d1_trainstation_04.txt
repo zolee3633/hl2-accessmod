@@ -1,0 +1,45 @@
+// Half-Life 2 - AccessMod jelenetleírások
+// Pálya: d1_trainstation_04 (Point Insertion - jelenetek a tetőkön)
+//
+// A leírások a pálya ismert jelenetei alapján készültek, saját magyar
+// összefoglalással (nem a játék feliratszövegével). Az illesztés
+// egyelőre részleges (match_scene_contains): a pontos entitásneveket
+// és koreografiafájlokat az első játékbeli teszt naplója alapján
+// rögzítjük. Játékbeli igazolásra vár.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"scenes"
+{
+	"map"		"d1_trainstation_04"
+	"title"		"Point Insertion - jelenetek a tetőkön"
+
+	"scene"
+	{
+		"id"		"trainstation04_uldozes"
+		"title"		"Üldözés a tetőkön"
+		"description"		"A katonák a tetőkön át üldöznek, lövések dördülnek, egy kamera-szerű felderítő drón is követ. Fegyver nélkül csak futni és fedezéket keresni tudsz."
+		"speakers"		"Civilvédelmi katonák"
+		"dialogue"		"A katonák rád kiabálnak, hogy állj meg, és tüzet nyitnak. A rádiójukon erősítést kérnek."
+		"player_action"		"Fuss tovább a párkányok felé, ne állj meg nyílt terepen."
+		"after"		"Kelj át a deszkákon, és kövesd a párkányokat a nyitott ablakig."
+		"duration_hint"		"kb. két percig"
+		"match_scene_contains"		"metropolice"
+		"major"		"1"
+	}
+
+	"scene"
+	{
+		"id"		"trainstation04_alyx_mentes"
+		"title"		"Alyx megment"
+		"description"		"A katonák sarokba szorítanak egy padlástérben, és már ütni készülnek, amikor Alyx Vance megjelenik, és gyors mozdulatokkal elintézi őket. Ez az első találkozásod vele."
+		"speakers"		"Alyx Vance"
+		"dialogue"		"Alyx bemutatkozik, és elmondja, hogy Dr. Kleiner laborjába vezet, ahol biztonságban leszel. Megjegyzi, hogy a katonák nagyon keresnek téged."
+		"player_action"		"Maradj Alyx közelében, és kövesd őt."
+		"after"		"Kövesd Alyxot a lift és a titkos átjáró felé, Kleiner laborjához."
+		"duration_hint"		"kb. egy percig"
+		"match_scene_contains"		"alyx"
+		"major"		"1"
+	}
+
+}
