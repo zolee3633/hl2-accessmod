@@ -195,6 +195,7 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     $new = $new -replace '<ConformanceMode>true</ConformanceMode>', '<ConformanceMode>false</ConformanceMode>'
     # Kikapcsolt kivételkezelés mellett a destruktorok deleteddé válnak (C4624/C2282).
     $new = $new -replace '<ExceptionHandling>false</ExceptionHandling>', '<ExceptionHandling>Sync</ExceptionHandling>'
+    $new = $new -replace '_HAS_EXCEPTIONS=0;?', ''
     $new = $new -replace '/WX(?![-\w])', '/WX-'
     $new = $new -replace '/std:c\+\+\w+', ''
     # Régi kód: C++14 szabvány (újabb szinten C2282 stb. hibák jönnek).
@@ -234,7 +235,7 @@ if (-not (Test-Path "$SdkDir\src\game\client\client_episodic.vcxproj")) {
 
 $clientProjText = Get-Content "$SdkDir\src\game\client\client_episodic.vcxproj" -Raw
 $optLines = @($clientProjText -split "`n" |
-    Where-Object { $_ -match 'AdditionalOptions|LanguageStandard|ConformanceMode|PlatformToolset|ExceptionHandling|RuntimeLibrary' } |
+    Where-Object { $_ -match 'AdditionalOptions|LanguageStandard|ConformanceMode|PlatformToolset|ExceptionHandling|RuntimeLibrary|PreprocessorDefinitions' } |
     ForEach-Object { $_.Trim() } | Select-Object -Unique -First 20)
 $optDiag = ($optLines -join "%0A") -replace "%", "%25" -replace "`r", ""
 $optDiag = $optDiag -replace "%250A", "%0A"
