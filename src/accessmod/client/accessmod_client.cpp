@@ -1,0 +1,1483 @@
+#include "cbase.h"
+#include "accessmod_client.h"
+#include "speech.h"
+#include "mission_guide.h"
+#include "scene_guide.h"
+#include "../shared/scene_monitor.h"
+#include "../shared/accessmod_log.h"
+#include "../shared/health_monitor.h"
+#include "../shared/campaign.h"
+#include "../shared/spoken_menu.h"
+#include "../shared/key_bindings.h"
+#include "../shared/targeting.h"
+#include "../shared/scanner.h"
+#include "../shared/navigation.h"
+#include "../shared/version.h"
+#include "c_baseplayer.h"
+#include "c_basecombatweapon.h"
+#include "igamesystem.h"
+#include "cdll_client_int.h"
+#include "usermessages.h"
+#include "IGameUIFuncs.h"            // gameuifuncs (csak forward deklaráció a cdll_client_int.h-ban)
+#include "tier2/tier2.h"              // g_pInputSystem
+#include "inputsystem/iinputsystem.h" // billentyűrögzítés (ButtonCode)
+#include "inputsystem/ButtonCode.h"
+#include <cmath>
+#include <cstring>
+#include <cstdio>
+#include <cctype>
+#include <vector>
+
+// --- Beállítások (convarok) -------------------------------------------------
+// Harcsegítség fokozatai: 0 = csak bemondás, 1 = célzás rásegítés,
+// 2 = teljes automatikus célzás, 3 = automatikus tűzharc. A tüzelés
+// biztonsági okból külön kapcsolót is igényel (accessmod_combat_auto_fire).
+static ConVar accessmod_speech_enabled( "accessmod_speech_enabled", "1", FCVAR_ARCHIVE, "AccessMod beszéd ki/be" );
+static ConVar accessmod_combat_assist( "accessmod_combat_assist", "1", FCVAR_ARCHIVE,
+	"Harcsegítség foka: 0=csak bemondás, 1=célzás rásegítés, 2=teljes automatikus célzás, 3=automatikus tűzharc" );
+static ConVar accessmod_combat_auto_fire( "accessmod_combat_auto_fire", "0", FCVAR_ARCHIVE, "Automatikus tüzelés célra rögzítéskor" );
+static ConVar accessmod_adaptive_help( "accessmod_adaptive_help", "1", FCVAR_ARCHIVE,
+	"Adaptív segítség felajánlása többszöri halál/elakadás után (soha nem kényszerít)" );
+// Frissítésellenőrzés: csak értesítés, a frissítés soha nem történik
+// meg a felhasználó jóváhagyása nélkül. M0-ban a mod a cfg mappában
+// lévő accessmod_latest_version.txt fájlt hasonlítja össze helyben
+// (a fájlt a telepítő vagy a felhasználó tölti le a GitHub release
+// oldalról); fájl/internet nélkül csendben kihagyja az ellenőrzést.
+static ConVar accessmod_update_check( "accessmod_update_check", "1", FCVAR_ARCHIVE,
+	"Frissítésellenőrzés ki/be (csak bemondott értesítés, automatikus telepítés nincs)" );
+static ConVar accessmod_target_range( "accessmod_target_range", "60", FCVAR_ARCHIVE,
+	"Célpontkeresés hatótávolsága méterben" );
+static ConVar accessmod_target_announce_hits( "accessmod_target_announce_hits", "1", FCVAR_ARCHIVE,
+	"Találat bemondása a rögzített célponton ki/be" );
+// Szkenner és odavezetés beállításai.
+static ConVar accessmod_scan_range( "accessmod_scan_range", "40", FCVAR_ARCHIVE,
+	"Szkenner hatótávolsága méterben" );
+static ConVar accessmod_scan_clock( "accessmod_scan_clock", "1", FCVAR_ARCHIVE,
+	"Szkenner: óralap szerinti irány bemondása ki/be" );
+static ConVar accessmod_nav_progress_interval( "accessmod_nav_progress_interval", "15", FCVAR_ARCHIVE,
+	"Odavezetés haladásbemondásának időköze másodpercben (0 = kikapcsolva)" );
+
+// Alacsony életerő figyelmeztetés: küszöb átlépésekor bemondás,
+// ismétlés csak jelentős további csökkenéskor (lásd health_monitor.h).
+static ConVar accessmod_health_warnings( "accessmod_health_warnings", "1", FCVAR_ARCHIVE,
+	"Alacsony életerő automatikus bemondása ki/be" );
+static ConVar accessmod_health_warn_threshold( "accessmod_health_warn_threshold", "50", FCVAR_ARCHIVE,
+	"Figyelmeztetési küszöb: ez alatt bemondja az alacsony életerőt" );
+static ConVar accessmod_health_danger_threshold( "accessmod_health_danger_threshold", "30", FCVAR_ARCHIVE,
+	"Veszélyküszöb: ez alatt erősebb figyelmeztetés" );
+static ConVar accessmod_health_critical_threshold( "accessmod_health_critical_threshold", "15", FCVAR_ARCHIVE,
+	"Kritikus küszöb: ez alatt kritikus figyelmeztetés" );
+static ConVar accessmod_health_repeat_drop( "accessmod_health_repeat_drop", "10", FCVAR_ARCHIVE,
+	"Ugyanazon a szinten ennyi HP további csökkenés után ismétel a figyelmeztetés" );
+
+static int s_armor = -1;
+static AccessModHealth::Monitor s_healthMonitor;
+static bool s_initialized = false;
+static std::string s_gameDir;
+static AccessModMenu::Menu s_menu;
+
+// Billentyűbeállítás állapota. A kiosztás logikája motorfüggetlen
+// (shared/key_bindings.h); itt a rögzítés, érvényesítés és profilkezelés
+// történik. A felhasználói profil a mod cfg mappájában él
+// (accessmod_keys.cfg), induláskor az accessmod.cfg után töltődik be,
+// így a felhasználó kiosztása felülírja az alapértelmezettet.
+static AccessModKeys::Layout s_keys;
+static AccessModKeys::RebindSession s_rebind;
+static bool s_capturingKey = false;
+static int s_captureStartTick = 0;
+static std::vector<std::string> s_appliedKeys; // motorban érvényesített billentyűk
+
+static void SpeakIfEnabled( const std::string &text, int prio = AccessModSpeechQueue::PRIO_STATUS, bool interrupt = false )
+{
+	if ( accessmod_speech_enabled.GetBool() )
+		AccessModSpeech::Speak( text, prio, interrupt );
+}
+
+// --- Célpont-rögzítés és célzássegítés -------------------------------------
+// T: célpont rögzítése / következő célpont, Shift+T: előző, U: elengedés,
+// K: harcsegítség fokozatának váltása. A jelölteket a szerver küldi
+// (AccessModTargets user message, accessmod_target_scan parancsra);
+// a választás/prioritás motorfüggetlen logika (shared/targeting.h).
+// A nézés fordítása képkockánként, engine->SetViewAngles hívással
+// történik; a CUserCmd-alapú vezérlés a későbbi mérföldkő finomítása.
+static AccessModTarget::Selector s_targetSelector;
+static AccessModTarget::ReloadMonitor s_reloadMonitor;
+static int s_pendingTargetCycle = 0; // +1 következő, -1 előző, 0 nincs
+static float s_lastTargetScanTime = -10.0f;
+static bool s_autoFireHeld = false;
+
+static void StopAutoFire()
+{
+	if ( s_autoFireHeld )
+	{
+		s_autoFireHeld = false;
+		if ( engine )
+			engine->ClientCmd( "-attack" );
+	}
+}
+
+static void RequestTargetScan()
+{
+	if ( engine )
+		engine->ClientCmd( "accessmod_target_scan" );
+}
+
+// Pillanatkép érkezett a szervertől: események bemondása, függőben lévő
+// célpontléptetés végrehajtása.
+static void __MsgFunc_AccessModTargets( bf_read &msg )
+{
+	int count = msg.ReadByte();
+	std::vector<AccessModTarget::Candidate> snapshot;
+	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	for ( int i = 0; i < count; ++i )
+	{
+		AccessModTarget::Candidate cand;
+		cand.id = msg.ReadShort();
+		char className[128];
+		char entityName[256];
+		msg.ReadString( className, sizeof( className ) );
+		msg.ReadString( entityName, sizeof( entityName ) );
+		cand.className = className;
+		cand.entityName = entityName;
+		cand.health = msg.ReadShort();
+		cand.maxHealth = msg.ReadShort();
+		int flags = msg.ReadByte();
+		cand.hostile = ( flags & 1 ) != 0;
+		cand.friendly = ( flags & 2 ) != 0;
+		cand.attacking = ( flags & 4 ) != 0;
+		cand.visible = ( flags & 8 ) != 0;
+		cand.distanceMeters = msg.ReadFloat();
+		cand.bearingDeg = msg.ReadFloat();
+		cand.pos[0] = msg.ReadFloat();
+		cand.pos[1] = msg.ReadFloat();
+		cand.pos[2] = msg.ReadFloat();
+		if ( step && ( ( !step->targetClass.empty() &&
+				step->targetClass == cand.className ) ||
+			( !step->targetName.empty() &&
+				step->targetName == cand.entityName ) ) )
+			cand.missionObjective = true;
+		if ( cand.distanceMeters <= accessmod_target_range.GetFloat() )
+			snapshot.push_back( cand );
+	}
+
+	AccessModTarget::Events ev = s_targetSelector.Update( snapshot );
+	if ( ev.killed )
+	{
+		StopAutoFire();
+		SpeakIfEnabled( "Célpont meghalt: " + ev.nameHu + ".",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Celpont meghalt: %s", ev.nameHu.c_str() );
+	}
+	else if ( ev.lost )
+	{
+		StopAutoFire();
+		SpeakIfEnabled( "Célpont elveszett: " + ev.nameHu + ".",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Celpont elveszett: %s", ev.nameHu.c_str() );
+	}
+	else if ( ev.hit && accessmod_target_announce_hits.GetBool() )
+	{
+		char buf[256];
+		snprintf( buf, sizeof( buf ), "Találat: %s, életerő %d.",
+			ev.nameHu.c_str(), ev.health );
+		SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+
+	if ( s_pendingTargetCycle != 0 )
+	{
+		int dir = s_pendingTargetCycle;
+		s_pendingTargetCycle = 0;
+		SpeakIfEnabled( s_targetSelector.Cycle( dir ),
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+}
+
+// Szögkülönbség -180..180 tartományban.
+static float AccessModAngleDiff( float target, float current )
+{
+	float d = target - current;
+	while ( d > 180.0f ) d -= 360.0f;
+	while ( d < -180.0f ) d += 360.0f;
+	return d;
+}
+
+// Képkockánkénti célzás: pillanatkép-frissítés rögzített célpontnál,
+// nézés fordítása a mód szerint, automatikus tüzelés és újratöltés-jelzés.
+static void UpdateTargeting()
+{
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer || !engine )
+	{
+		StopAutoFire();
+		return;
+	}
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( s_targetSelector.HasTarget() && now - s_lastTargetScanTime >= 0.25f )
+	{
+		s_lastTargetScanTime = now;
+		RequestTargetScan();
+	}
+
+	const AccessModTarget::Candidate *cand = s_targetSelector.Current();
+	C_BaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
+	int clip = pWeapon ? pWeapon->Clip1() : -1;
+	bool reloading = pWeapon ? pWeapon->m_bInReload : false;
+
+	AccessModTarget::ReloadMonitor::Event rev =
+		s_reloadMonitor.Update( cand != NULL, clip, reloading );
+	if ( rev == AccessModTarget::ReloadMonitor::EVENT_EMPTY )
+		SpeakIfEnabled( "Tár üres, újratöltés kell (R billentyű).",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	else if ( rev == AccessModTarget::ReloadMonitor::EVENT_RELOADING )
+		SpeakIfEnabled( "Újratöltés folyamatban.",
+			AccessModSpeechQueue::PRIO_STATUS, false );
+	else if ( rev == AccessModTarget::ReloadMonitor::EVENT_READY )
+		SpeakIfEnabled( "Fegyver újratöltve, kész a tüzelésre.",
+			AccessModSpeechQueue::PRIO_STATUS, false );
+
+	if ( !cand )
+	{
+		StopAutoFire();
+		return;
+	}
+
+	// Kívánt nézési irány a célpont testközepére.
+	Vector eye = pPlayer->EyePosition();
+	Vector delta( cand->pos[0] - eye.x, cand->pos[1] - eye.y,
+		cand->pos[2] - eye.z );
+	float yaw = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f;
+	float horiz = sqrtf( delta.x * delta.x + delta.y * delta.y );
+	float pitch = -atan2f( delta.z, horiz ) * 180.0f / 3.14159265f;
+
+	QAngle view;
+	engine->GetViewAngles( view );
+	float yawErr = AccessModAngleDiff( yaw, view.y );
+	float pitchErr = AccessModAngleDiff( pitch, view.x );
+	float angleErr = sqrtf( yawErr * yawErr + pitchErr * pitchErr );
+
+	AccessModTarget::AimDecision decision = AccessModTarget::DecideAim(
+		accessmod_combat_assist.GetInt(), accessmod_combat_auto_fire.GetBool(),
+		true, cand->visible, angleErr, clip, reloading );
+
+	if ( decision.turnStrength > 0.0f )
+	{
+		// Rásegítésnél simított, teljes automatikusnál azonnali ráállás.
+		float k = decision.turnStrength >= 1.0f ? 1.0f : 0.35f;
+		view.y += yawErr * k;
+		view.x += pitchErr * k;
+		engine->SetViewAngles( view );
+	}
+
+	if ( decision.fire && !s_autoFireHeld )
+	{
+		s_autoFireHeld = true;
+		engine->ClientCmd( "+attack" );
+	}
+	else if ( !decision.fire )
+	{
+		StopAutoFire();
+	}
+}
+
+// Páncélérték követése a Battery user message alapján.
+static void __MsgFunc_AccessModBattery( bf_read &msg )
+{
+	s_armor = msg.ReadShort();
+}
+
+// Átvezető jelenet eseménye a szerverről (logic_choreographed_scene
+// indulás/vége/beszédsor). A bemondásról a jelenetútmutató dönt a
+// jelenetadatbázis és az accessmod_scene_* beállítások alapján.
+static void __MsgFunc_AccessModScene( bf_read &msg )
+{
+	int type = msg.ReadByte();
+	char entityName[256];
+	char sceneFile[512];
+	char className[128];
+	char actorClass[128];
+	char actorName[256];
+	char soundName[512];
+	msg.ReadString( entityName, sizeof( entityName ) );
+	msg.ReadString( sceneFile, sizeof( sceneFile ) );
+	msg.ReadString( className, sizeof( className ) );
+	msg.ReadString( actorClass, sizeof( actorClass ) );
+	msg.ReadString( actorName, sizeof( actorName ) );
+	msg.ReadString( soundName, sizeof( soundName ) );
+	bool canceled = msg.ReadByte() != 0;
+	AccessModSceneGuide::HandleEvent( type, entityName, sceneFile, className,
+		actorClass, actorName, soundName, canceled );
+}
+
+static const char *WeaponNameHu( const char *pClass )
+{
+	if ( !pClass ) return "nincs fegyver";
+	if ( !strcmp( pClass, "weapon_crowbar" ) ) return "feszítővas";
+	if ( !strcmp( pClass, "weapon_physcannon" ) ) return "gravitációs fegyver";
+	if ( !strcmp( pClass, "weapon_pistol" ) ) return "pisztoly";
+	if ( !strcmp( pClass, "weapon_357" ) ) return "magnum";
+	if ( !strcmp( pClass, "weapon_smg1" ) ) return "géppisztoly";
+	if ( !strcmp( pClass, "weapon_ar2" ) ) return "impulzusfegyver";
+	if ( !strcmp( pClass, "weapon_shotgun" ) ) return "sörétes puska";
+	if ( !strcmp( pClass, "weapon_crossbow" ) ) return "számszeríj";
+	if ( !strcmp( pClass, "weapon_frag" ) ) return "gránát";
+	if ( !strcmp( pClass, "weapon_rpg" ) ) return "rakétavető";
+	if ( !strcmp( pClass, "weapon_bugbait" ) ) return "feromoncsali";
+	return pClass;
+}
+
+static void AnnounceStatus()
+{
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter. Indíts új játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	char buf[512];
+	C_BaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
+	if ( pWeapon )
+	{
+		int clip = pWeapon->Clip1();
+		if ( clip >= 0 )
+			snprintf( buf, sizeof( buf ), "Életerő: %d. Páncél: %d. Fegyver: %s, tárban %d lőszer.",
+				pPlayer->GetHealth(), s_armor < 0 ? 0 : s_armor, WeaponNameHu( pWeapon->GetClassname() ), clip );
+		else
+			snprintf( buf, sizeof( buf ), "Életerő: %d. Páncél: %d. Fegyver: %s.",
+				pPlayer->GetHealth(), s_armor < 0 ? 0 : s_armor, WeaponNameHu( pWeapon->GetClassname() ) );
+	}
+	else
+	{
+		snprintf( buf, sizeof( buf ), "Életerő: %d. Páncél: %d. Nincs fegyver a kezedben.",
+			pPlayer->GetHealth(), s_armor < 0 ? 0 : s_armor );
+	}
+	SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
+// Gyors életerő-bemondás (alapértelmezetten a H billentyű).
+static void AnnounceHealth()
+{
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter. Indíts új játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	char buf[256];
+	snprintf( buf, sizeof( buf ), "Életerő: %d, páncél: %d.",
+		pPlayer->GetHealth(), s_armor < 0 ? 0 : s_armor );
+	SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
+// Alacsony életerő figyelése képkockánként; az állapotgép gondoskodik
+// róla, hogy csak küszöbátlépéskor és jelentős csökkenéskor szóljon.
+static void UpdateHealthWarnings()
+{
+	if ( !accessmod_health_warnings.GetBool() )
+		return;
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer )
+		return;
+
+	s_healthMonitor.Configure(
+		accessmod_health_warn_threshold.GetInt(),
+		accessmod_health_danger_threshold.GetInt(),
+		accessmod_health_critical_threshold.GetInt(),
+		accessmod_health_repeat_drop.GetInt() );
+
+	int health = pPlayer->GetHealth();
+	AccessModHealth::Event ev = s_healthMonitor.Update( health );
+	if ( ev == AccessModHealth::EVENT_NONE )
+		return;
+
+	int armor = s_armor < 0 ? 0 : s_armor;
+	char buf[256];
+	if ( ev == AccessModHealth::EVENT_CRITICAL )
+	{
+		snprintf( buf, sizeof( buf ), "Kritikus életerő: %d! Páncél: %d. Keress gyógyítást vagy fedezéket!",
+			health, armor );
+		SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_CRITICAL, true );
+	}
+	else if ( ev == AccessModHealth::EVENT_DANGER )
+	{
+		snprintf( buf, sizeof( buf ), "Veszély: életerő %d, páncél %d.", health, armor );
+		SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_CRITICAL, true );
+	}
+	else
+	{
+		snprintf( buf, sizeof( buf ), "Figyelem: életerő alacsony, %d. Páncél: %d.", health, armor );
+		SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+	AccessModLog::Write( "Eletero figyelmeztetes: szint=%d hp=%d pancel=%d", (int)ev, health, armor );
+}
+
+// --- Verzió és frissítésellenőrzés -----------------------------------------
+static std::string s_notifiedUpdateVersion;
+
+static std::string ModFilePath( const std::string &relative )
+{
+	std::string path = s_gameDir;
+	if ( !path.empty() && path[path.size() - 1] != '\\' && path[path.size() - 1] != '/' )
+		path += "\\";
+	path += relative;
+	return path;
+}
+
+static bool ReadModTextFile( const std::string &relative, std::string &out )
+{
+	FILE *f = fopen( ModFilePath( relative ).c_str(), "rb" );
+	if ( !f )
+		return false;
+	char buf[4096];
+	size_t n;
+	out.clear();
+	while ( ( n = fread( buf, 1, sizeof( buf ), f ) ) > 0 )
+		out.append( buf, n );
+	fclose( f );
+	return true;
+}
+
+// Helyi összehasonlítás a letöltött verziófájllal. announceUpToDate:
+// kézi ellenőrzésnél azt is bemondjuk, ha naprakész a mod; induláskori
+// automatikus ellenőrzésnél csak új verzió esetén szólunk.
+static void CheckForUpdate( bool announceUpToDate )
+{
+	std::string text;
+	ReadModTextFile( "cfg\\accessmod_latest_version.txt", text );
+	AccessModVersion::UpdateResult r = AccessModVersion::DecideUpdate(
+		accessmod_update_check.GetBool(), AccessModVersion::Current(),
+		text, s_notifiedUpdateVersion );
+	AccessModLog::Write( "Frissitesellenorzes: dontes=%d, legfrissebb=%s, futo=%s",
+		(int)r.decision, r.latestVersion.c_str(), AccessModVersion::Current() );
+	if ( r.decision == AccessModVersion::UPDATE_AVAILABLE && !r.messageHu.empty() )
+	{
+		s_notifiedUpdateVersion = r.latestVersion;
+		SpeakIfEnabled( r.messageHu, AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+	else if ( announceUpToDate )
+	{
+		if ( r.decision == AccessModVersion::UPDATE_DISABLED )
+			SpeakIfEnabled( AccessModVersion::AnnounceText() +
+				" A frissítésellenőrzés ki van kapcsolva (accessmod_update_check 0).",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+		else if ( r.decision == AccessModVersion::UPDATE_NO_DATA )
+			SpeakIfEnabled( AccessModVersion::AnnounceText() +
+				" Frissítésellenőrzéshez töltsd le az accessmod_latest_version.txt "
+				"fájlt a GitHub release oldalról a mod cfg mappájába, vagy nézd meg "
+				"a release oldalt a README frissítési fejezete alapján.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+		else
+			SpeakIfEnabled( AccessModVersion::AnnounceText() +
+				" Ez a legfrissebb ismert verzió.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+}
+
+static void AnnounceVersion()
+{
+	SpeakIfEnabled( AccessModVersion::AnnounceText(),
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
+// --- Konzolparancsok --------------------------------------------------------
+static void CC_Status() { AnnounceStatus(); }
+static ConCommand accessmod_status( "accessmod_status", CC_Status, "Életerő, páncél és fegyver bemondása" );
+
+static void CC_Health() { AnnounceHealth(); }
+static ConCommand accessmod_health( "accessmod_health", CC_Health, "Életerő és páncél gyors bemondása" );
+
+static void CC_Objective() { AccessModMission::AnnounceCurrent( true ); }
+static ConCommand accessmod_objective( "accessmod_objective", CC_Objective, "Aktuális feladat és instrukció bemondása" );
+
+static void CC_Hint() { AccessModMission::AnnounceHint(); }
+static ConCommand accessmod_hint( "accessmod_hint", CC_Hint, "Fokozatos segítség az aktuális feladathoz" );
+
+static void CC_ObjectiveNext() { AccessModMission::NextStep( true ); }
+static ConCommand accessmod_objective_next( "accessmod_objective_next", CC_ObjectiveNext, "Következő küldetéslépés (kézi)" );
+
+static void CC_ObjectivePrev() { AccessModMission::PrevStep(); }
+static ConCommand accessmod_objective_prev( "accessmod_objective_prev", CC_ObjectivePrev, "Előző küldetéslépés" );
+
+static void CC_SpeechStop() { AccessModSpeech::Stop(); }
+static ConCommand accessmod_speech_stop( "accessmod_speech_stop", CC_SpeechStop, "Beszéd megszakítása" );
+
+static void CC_SpeechRepeat() { AccessModSpeech::RepeatLast(); }
+static ConCommand accessmod_speech_repeat( "accessmod_speech_repeat", CC_SpeechRepeat, "Utolsó üzenet megismétlése" );
+
+static void CC_HistoryPrev() { AccessModSpeech::HistoryStep( -1 ); }
+static ConCommand accessmod_history_prev( "accessmod_history_prev", CC_HistoryPrev, "Korábbi üzenet az üzenettörténetben" );
+
+static void CC_HistoryNext() { AccessModSpeech::HistoryStep( 1 ); }
+static ConCommand accessmod_history_next( "accessmod_history_next", CC_HistoryNext, "Későbbi üzenet az üzenettörténetben" );
+
+static void CC_Version() { AnnounceVersion(); }
+static ConCommand accessmod_version( "accessmod_version", CC_Version,
+	"AccessMod verziószám bemondása" );
+
+static void CC_UpdateCheck() { CheckForUpdate( true ); }
+static ConCommand accessmod_update_check_now( "accessmod_update_check_now", CC_UpdateCheck,
+	"Frissítésellenőrzés most (csak értesítés, automatikus telepítés nincs)" );
+
+static void CC_TestSpeech()
+{
+	SpeakIfEnabled( "AccessMod beszédteszt. Ha ezt hallod, a képernyőolvasó kapcsolata működik.",
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+static ConCommand accessmod_test_speech( "accessmod_test_speech", CC_TestSpeech, "Beszédteszt" );
+
+// Célpont rögzítése / következő célpont (T). Shift+T: előző célpont.
+// A tényleges választás a szerver pillanatképének megérkezésekor történik.
+static void RequestTargetCycle( int direction )
+{
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter. Indíts új játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	s_pendingTargetCycle = direction;
+	s_lastTargetScanTime = gpGlobals ? gpGlobals->curtime : 0.0f;
+	RequestTargetScan();
+}
+
+static void CC_Target()
+{
+	bool shift = g_pInputSystem &&
+		( g_pInputSystem->IsButtonDown( KEY_LSHIFT ) ||
+		  g_pInputSystem->IsButtonDown( KEY_RSHIFT ) );
+	RequestTargetCycle( shift ? -1 : 1 );
+}
+static ConCommand accessmod_target( "accessmod_target", CC_Target,
+	"Célpont rögzítése / következő célpont (Shift+parancs: előző)" );
+
+static void CC_TargetNext() { RequestTargetCycle( 1 ); }
+static ConCommand accessmod_target_next( "accessmod_target_next", CC_TargetNext,
+	"Következő célpont rögzítése" );
+
+static void CC_TargetPrev() { RequestTargetCycle( -1 ); }
+static ConCommand accessmod_target_prev( "accessmod_target_prev", CC_TargetPrev,
+	"Előző célpont rögzítése" );
+
+static void CC_TargetRelease()
+{
+	StopAutoFire();
+	s_pendingTargetCycle = 0;
+	SpeakIfEnabled( s_targetSelector.Release(),
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+static ConCommand accessmod_target_release( "accessmod_target_release", CC_TargetRelease,
+	"Célpont elengedése" );
+
+// Harcsegítség fokozatának váltása (K), bemondva.
+static void AnnounceCombatMode()
+{
+	int level = accessmod_combat_assist.GetInt();
+	char buf[320];
+	snprintf( buf, sizeof( buf ), "Harcsegítség foka: %d, %s.%s",
+		level, AccessModTarget::ModeNameHu( level ).c_str(),
+		level >= 2 && !accessmod_combat_auto_fire.GetBool()
+			? " Az automatikus tüzelés külön kapcsolója kikapcsolva van." : "" );
+	SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
+static void CC_CombatMode()
+{
+	int level = ( accessmod_combat_assist.GetInt() + 1 ) % 4;
+	accessmod_combat_assist.SetValue( level );
+	if ( level < 2 )
+		StopAutoFire();
+	AnnounceCombatMode();
+}
+static ConCommand accessmod_combat_mode( "accessmod_combat_mode", CC_CombatMode,
+	"Harcsegítség fokozatának váltása (0 csak bemondás, 1 rásegítés, 2 automatikus célzás, 3 automatikus tűzharc)" );
+
+
+
+
+// --- Objektumszkenner és automatikus odavezetés ----------------------------
+// Szkenner: V = környezet áttekintése, Shift+V = következő objektum,
+// N = kategóriaszűrő váltása. Odavezetés: G = indítás/leállítás az
+// aktuális küldetéslépés céljához (vagy a szkennerben kiválasztott
+// objektumhoz, ha a lépéshez nincs célpont). A pillanatképet és az
+// útvonalat a szerver küldi (AccessModScan / AccessModNavPath user
+// message); a kategorizálás, bemondás, A* és mozgásállapotgép
+// motorfüggetlen logika (shared/scanner.h, shared/navigation.h).
+//
+// Mozgásvégrehajtás váz szinten: nézés SetViewAngles-szal, mozgás
+// +forward/+moveleft/+moveright/+jump/+use konzolparancsokkal, mint a
+// célzásnál. A végleges megoldás CreateMove hook és CUserCmd-írás lesz
+// (PLAN.md 6.2); akkor csak ez a végrehajtó réteg cserélődik.
+static AccessModScan::Scanner s_scanner;
+static int s_pendingScanAction = 0; // 1 áttekintés, 2 következő, 3 előző,
+// 4 odavezetés a küldetéscélhoz a pillanatkép alapján
+static AccessModNav::Controller s_nav;
+static bool s_navForwardHeld = false;
+static bool s_navLeftHeld = false;
+static bool s_navRightHeld = false;
+static bool s_navJumpHeld = false;
+static bool s_navUseHeld = false;
+static float s_navUseSince = 0.0f;
+
+static void SetHeldCommand( bool want, bool &held, const char *onCmd,
+	const char *offCmd )
+{
+	if ( want == held || !engine )
+		return;
+	held = want;
+	engine->ClientCmd( want ? onCmd : offCmd );
+}
+
+static void StopNavMovement()
+{
+	SetHeldCommand( false, s_navForwardHeld, "+forward", "-forward" );
+	SetHeldCommand( false, s_navLeftHeld, "+moveleft", "-moveleft" );
+	SetHeldCommand( false, s_navRightHeld, "+moveright", "-moveright" );
+	SetHeldCommand( false, s_navJumpHeld, "+jump", "-jump" );
+	SetHeldCommand( false, s_navUseHeld, "+use", "-use" );
+}
+
+static void RequestScan( int pendingAction )
+{
+	s_pendingScanAction = pendingAction;
+	if ( engine )
+		engine->ClientCmd( "accessmod_scan_request" );
+}
+
+static void StartNavTo( const AccessModNav::Vec3 &goalPos,
+	const std::string &goalNameHu )
+{
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	StopNavMovement();
+	SpeakIfEnabled( s_nav.BeginPlanning( goalPos, goalNameHu, now ),
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	char cmd[256];
+	snprintf( cmd, sizeof( cmd ), "accessmod_nav_path %.1f %.1f %.1f",
+		goalPos.x, goalPos.y, goalPos.z );
+	if ( engine )
+		engine->ClientCmd( cmd );
+	AccessModLog::Write( "Odavezetes inditas: cel=%s pozicio=%.0f %.0f %.0f",
+		goalNameHu.c_str(), goalPos.x, goalPos.y, goalPos.z );
+}
+
+static void __MsgFunc_AccessModScan( bf_read &msg )
+{
+	int count = msg.ReadByte();
+	std::vector<AccessModScan::Object> snapshot;
+	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	for ( int i = 0; i < count; ++i )
+	{
+		AccessModScan::Object o;
+		o.id = msg.ReadShort();
+		char className[128];
+		char entityName[256];
+		char modelName[256];
+		msg.ReadString( className, sizeof( className ) );
+		msg.ReadString( entityName, sizeof( entityName ) );
+		msg.ReadString( modelName, sizeof( modelName ) );
+		o.className = className;
+		o.entityName = entityName;
+		o.modelName = modelName;
+		o.health = msg.ReadShort();
+		o.maxHealth = msg.ReadShort();
+		int flags = msg.ReadByte();
+		o.hostile = ( flags & 1 ) != 0;
+		o.friendly = ( flags & 2 ) != 0;
+		o.attacking = ( flags & 4 ) != 0;
+		o.visible = ( flags & 8 ) != 0;
+		o.distanceMeters = msg.ReadFloat();
+		o.bearingDeg = msg.ReadFloat();
+		o.heightDiffMeters = msg.ReadFloat();
+		o.pos[0] = msg.ReadFloat();
+		o.pos[1] = msg.ReadFloat();
+		o.pos[2] = msg.ReadFloat();
+		if ( step && ( ( !step->targetClass.empty() &&
+				step->targetClass == o.className ) ||
+			( !step->targetName.empty() &&
+				step->targetName == o.entityName ) ) )
+			o.missionObjective = true;
+		snapshot.push_back( o );
+	}
+	s_scanner.Configure( accessmod_scan_range.GetFloat(),
+		accessmod_scan_clock.GetBool() );
+	s_scanner.Update( snapshot );
+
+	int action = s_pendingScanAction;
+	s_pendingScanAction = 0;
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( action == 1 )
+	{
+		std::string text = s_scanner.OverviewHu( now, true );
+		SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Szkenner attekintes: %d objektum", count );
+	}
+	else if ( action == 2 || action == 3 )
+	{
+		SpeakIfEnabled( s_scanner.Cycle( action == 2 ? 1 : -1 ),
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+	else if ( action == 4 )
+	{
+		// Odavezetés a küldetéslépés célentitásához.
+		const AccessModScan::Object *objective = NULL;
+		for ( size_t i = 0; i < snapshot.size(); ++i )
+			if ( snapshot[i].missionObjective )
+			{
+				objective = &snapshot[i];
+				break;
+			}
+		if ( objective )
+		{
+			std::string name = AccessModScan::NameHu( *objective );
+			StartNavTo( AccessModNav::Vec3( objective->pos[0],
+				objective->pos[1], objective->pos[2] ), name );
+		}
+		else
+		{
+			SpeakIfEnabled(
+				"A küldetéscél nem található a közelben, ezért nem tudok odavezetni. "
+				"Használd a szkennert (V billentyű) a környezet áttekintéséhez, "
+				"vagy lépj tovább a feladattal (F12).",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+		}
+	}
+}
+
+static void __MsgFunc_AccessModNavPath( bf_read &msg )
+{
+	int count = msg.ReadByte();
+	std::vector<AccessModNav::Waypoint> path;
+	for ( int i = 0; i < count; ++i )
+	{
+		AccessModNav::Waypoint wp;
+		wp.pos.x = msg.ReadFloat();
+		wp.pos.y = msg.ReadFloat();
+		wp.pos.z = msg.ReadFloat();
+		wp.kind = msg.ReadByte();
+		path.push_back( wp );
+	}
+	if ( !s_nav.IsActive() )
+		return;
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	AccessModNav::Vec3 playerPos;
+	if ( pPlayer )
+	{
+		Vector o = pPlayer->GetAbsOrigin();
+		playerPos = AccessModNav::Vec3( o.x, o.y, o.z );
+	}
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( path.empty() )
+	{
+		// Tartalék: egyenes vonalú ("beacon") vezetés elakadás-kezeléssel,
+		// ha node-/waypoint-útvonal nem található.
+		AccessModLog::Write(
+			"Odavezetes: nincs waypoint-utvonal, egyenes vonalu vezetes a celhoz." );
+		path.push_back( AccessModNav::Waypoint( s_nav.GoalPos(),
+			AccessModNav::WP_GOAL ) );
+		SpeakIfEnabled(
+			"Útvonal nem található a térkép pontjain át, egyenes vonalban "
+			"próbálok vezetni. Elakadáskor jelezni fogok.",
+			AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+	SpeakIfEnabled( s_nav.SetPath( path, now, playerPos ),
+		AccessModSpeechQueue::PRIO_RESPONSE, false );
+	AccessModLog::Write( "Odavezetes utvonal fogadva: %d utpont",
+		(int)path.size() );
+}
+
+// Képkockánkénti odavezetés: állapotgép döntése, nézés és mozgás
+// végrehajtása, jelenet alatti szünet, kézi megszakítás mozgásbillentyűvel.
+static void UpdateNavigation()
+{
+	if ( !s_nav.IsActive() )
+	{
+		StopNavMovement();
+		return;
+	}
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer || !engine )
+	{
+		StopNavMovement();
+		return;
+	}
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( s_navUseHeld && now - s_navUseSince > 0.15f )
+		SetHeldCommand( false, s_navUseHeld, "+use", "-use" );
+
+	// Kézi megszakítás: mozgásbillentyű lenyomása azonnal megállítja
+	// az odavezetést, hogy a játékos mindig ura maradjon a mozgásnak.
+	if ( g_pInputSystem && s_nav.GetState() == AccessModNav::STATE_MOVING &&
+		( g_pInputSystem->IsButtonDown( KEY_W ) ||
+		  g_pInputSystem->IsButtonDown( KEY_A ) ||
+		  g_pInputSystem->IsButtonDown( KEY_S ) ||
+		  g_pInputSystem->IsButtonDown( KEY_D ) ) )
+	{
+		StopNavMovement();
+		std::string msg = s_nav.Stop( false );
+		SpeakIfEnabled( "Mozgásbillentyűt nyomtál, az odavezetés megállt.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Odavezetes kezi megszakitas mozgassal." );
+		(void)msg;
+		return;
+	}
+
+	s_nav.Configure( accessmod_nav_progress_interval.GetFloat() );
+	Vector origin = pPlayer->GetAbsOrigin();
+	QAngle view;
+	engine->GetViewAngles( view );
+	AccessModNav::Decision decision = s_nav.Update( now,
+		AccessModNav::Vec3( origin.x, origin.y, origin.z ), view.y,
+		AccessModSceneGuide::GuidancePaused() );
+
+	if ( decision.hasDesiredYaw )
+	{
+		// Simított fordulás a kívánt irány felé (a célzás rásegítéséhez
+		// hasonlóan), hogy a nézés ne rángasson.
+		float yawErr = AccessModNav::AngleDiffDeg( decision.desiredYawDeg,
+			view.y );
+		view.y += yawErr * 0.35f;
+		engine->SetViewAngles( view );
+	}
+	SetHeldCommand( decision.forward, s_navForwardHeld,
+		"+forward", "-forward" );
+	SetHeldCommand( decision.strafeLeft, s_navLeftHeld,
+		"+moveleft", "-moveleft" );
+	SetHeldCommand( decision.strafeRight, s_navRightHeld,
+		"+moveright", "-moveright" );
+	SetHeldCommand( decision.jump, s_navJumpHeld, "+jump", "-jump" );
+	if ( decision.use && !s_navUseHeld )
+	{
+		SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
+		s_navUseSince = now;
+	}
+	if ( !decision.messageHu.empty() )
+	{
+		bool critical = decision.state == AccessModNav::STATE_RECOVER_STOP ||
+			decision.state == AccessModNav::STATE_FAILED;
+		SpeakIfEnabled( decision.messageHu,
+			critical ? AccessModSpeechQueue::PRIO_CRITICAL
+				: AccessModSpeechQueue::PRIO_STATUS,
+			critical );
+		AccessModLog::Write( "Odavezetes: allapot=%d uzenet=%s",
+			decision.state, decision.messageHu.c_str() );
+	}
+	if ( decision.requestReplan )
+	{
+		AccessModNav::Vec3 goal = s_nav.GoalPos();
+		char cmd[256];
+		snprintf( cmd, sizeof( cmd ), "accessmod_nav_path %.1f %.1f %.1f",
+			goal.x, goal.y, goal.z );
+		engine->ClientCmd( cmd );
+	}
+	if ( !s_nav.IsActive() )
+		StopNavMovement();
+}
+
+static void RequestScanOverviewOrNext()
+{
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter. Indíts új játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	bool shift = g_pInputSystem &&
+		( g_pInputSystem->IsButtonDown( KEY_LSHIFT ) ||
+		  g_pInputSystem->IsButtonDown( KEY_RSHIFT ) );
+	RequestScan( shift ? 2 : 1 );
+}
+
+static void CC_Scan() { RequestScanOverviewOrNext(); }
+static ConCommand accessmod_scan( "accessmod_scan", CC_Scan,
+	"Környezet áttekintése szkennerrel (Shift+parancs: következő objektum)" );
+
+static void CC_ScanNext() { RequestScan( 2 ); }
+static ConCommand accessmod_scan_next( "accessmod_scan_next", CC_ScanNext,
+	"Szkenner: következő objektum" );
+
+static void CC_ScanPrev() { RequestScan( 3 ); }
+static ConCommand accessmod_scan_prev( "accessmod_scan_prev", CC_ScanPrev,
+	"Szkenner: előző objektum" );
+
+static void CC_ScanFilter()
+{
+	s_scanner.Configure( accessmod_scan_range.GetFloat(),
+		accessmod_scan_clock.GetBool() );
+	SpeakIfEnabled( s_scanner.CycleFilter(),
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	RequestScan( 0 ); // friss pillanatkép a következő léptetéshez
+}
+static ConCommand accessmod_scan_filter( "accessmod_scan_filter",
+	CC_ScanFilter, "Szkenner kategóriaszűrő váltása" );
+
+static void CC_NavToggle()
+{
+	if ( s_nav.IsActive() )
+	{
+		StopNavMovement();
+		SpeakIfEnabled( s_nav.Stop( true ),
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter. Indíts új játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	if ( step && step->hasTargetPos )
+	{
+		std::string name = step->title.empty()
+			? std::string( "a következő feladat célja" ) : step->title;
+		StartNavTo( AccessModNav::Vec3( step->targetPos[0],
+			step->targetPos[1], step->targetPos[2] ), name );
+		return;
+	}
+	if ( step && ( !step->targetClass.empty() || !step->targetName.empty() ) )
+	{
+		SpeakIfEnabled( "Küldetéscél keresése az odavezetéshez.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		RequestScan( 4 );
+		return;
+	}
+	const AccessModScan::Object *selected = s_scanner.Current();
+	if ( selected )
+	{
+		StartNavTo( AccessModNav::Vec3( selected->pos[0], selected->pos[1],
+			selected->pos[2] ), AccessModScan::NameHu( *selected ) );
+		return;
+	}
+	SpeakIfEnabled(
+		"Ehhez a feladathoz még nincs rögzített célpont, ezért nem tudok "
+		"odavezetni. A V billentyűvel nézd át a környezetet, Shift+V-vel "
+		"válassz objektumot, majd a G billentyűvel vezess oda.",
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+static ConCommand accessmod_nav_toggle( "accessmod_nav_toggle",
+	CC_NavToggle,
+	"Automatikus odavezetés indítása / leállítása az aktuális célhoz" );
+
+static void CC_NavStop()
+{
+	StopNavMovement();
+	std::string msg = s_nav.Stop( true );
+	if ( !msg.empty() )
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+static ConCommand accessmod_nav_stop( "accessmod_nav_stop", CC_NavStop,
+	"Automatikus odavezetés leállítása" );
+
+// --- Akadálymentes billentyűbeállítás --------------------------------------
+// Művelet kiválasztása után a következő billentyűleütést rögzítjük az
+// IInputSystem képkockánkénti lekérdezésével (GetButtonPressedTick).
+// Ütközésnél és NVDA-figyelmeztetésnél a bemondott menü döntési szintje
+// nyílik meg. A kész kiosztást bind/unbind konzolparancsokkal
+// érvényesítjük, és cfg-profilba mentjük.
+
+static std::string KeyProfilePath( const std::string &fileName )
+{
+	std::string path = s_gameDir;
+	if ( !path.empty() && path[path.size() - 1] != '\\' && path[path.size() - 1] != '/' )
+		path += "\\";
+	path += "cfg\\";
+	path += fileName;
+	return path;
+}
+
+static bool ReadTextFile( const std::string &path, std::string &out )
+{
+	FILE *f = fopen( path.c_str(), "rb" );
+	if ( !f )
+		return false;
+	char buf[4096];
+	size_t n;
+	out.clear();
+	while ( ( n = fread( buf, 1, sizeof( buf ), f ) ) > 0 )
+		out.append( buf, n );
+	fclose( f );
+	return true;
+}
+
+static bool WriteTextFile( const std::string &path, const std::string &text )
+{
+	FILE *f = fopen( path.c_str(), "wb" );
+	if ( !f )
+		return false;
+	fwrite( text.data(), 1, text.size(), f );
+	fclose( f );
+	return true;
+}
+
+// A kiosztás érvényesítése a motorban: előbb levesszük azokat a
+// billentyűket, amelyek már nem szerepelnek benne, majd bindolunk.
+static void ApplyKeyLayout()
+{
+	std::vector<std::string> current;
+	int n = 0;
+	const AccessModKeys::ActionDef *defs = AccessModKeys::Actions( n );
+	for ( int i = 0; i < n; ++i )
+	{
+		std::string key = s_keys.KeyFor( i );
+		if ( !key.empty() )
+			current.push_back( key );
+	}
+	char cmd[256];
+	for ( size_t i = 0; i < s_appliedKeys.size(); ++i )
+	{
+		bool stillUsed = false;
+		for ( size_t j = 0; j < current.size(); ++j )
+			if ( current[j] == s_appliedKeys[i] )
+				stillUsed = true;
+		if ( !stillUsed )
+		{
+			snprintf( cmd, sizeof( cmd ), "unbind \"%s\"", s_appliedKeys[i].c_str() );
+			engine->ClientCmd( cmd );
+		}
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		std::string key = s_keys.KeyFor( i );
+		if ( key.empty() )
+			continue;
+		snprintf( cmd, sizeof( cmd ), "bind \"%s\" \"%s\"",
+			key.c_str(), defs[i].command );
+		engine->ClientCmd( cmd );
+	}
+	s_appliedKeys = current;
+}
+
+static bool SaveKeyProfile( const std::string &fileName = "accessmod_keys.cfg" )
+{
+	std::string path = KeyProfilePath( fileName );
+	bool ok = WriteTextFile( path, s_keys.SerializeCfg() );
+	AccessModLog::Write( "Billentyukiosztas mentese: %s (%s)",
+		path.c_str(), ok ? "sikerult" : "SIKERTELEN" );
+	return ok;
+}
+
+// Ha még nincs felhasználói profil, a motor aktuális kötéseiből olvassuk
+// ki a játékbillentyűket, hogy a menü a valóságot mutassa (a felhasználó
+// a játék saját beállításaiban is átállíthatta őket).
+static void SyncKeysFromEngine()
+{
+	if ( !gameuifuncs || !g_pInputSystem )
+		return;
+	int n = 0;
+	const AccessModKeys::ActionDef *defs = AccessModKeys::Actions( n );
+	for ( int i = 0; i < n; ++i )
+	{
+		ButtonCode_t code = gameuifuncs->GetButtonCodeForBind( defs[i].command );
+		if ( code == BUTTON_CODE_INVALID || code == KEY_NONE )
+			continue;
+		const char *name = g_pInputSystem->ButtonCodeToString( code );
+		if ( name && name[0] )
+			s_keys.SetKeyRaw( i, name );
+	}
+	AccessModLog::Write( "Billentyukiosztas a motor aktualis koteseibol olvasva." );
+}
+
+static void LoadKeyProfile()
+{
+	std::string text;
+	if ( ReadTextFile( KeyProfilePath( "accessmod_keys.cfg" ), text ) )
+	{
+		int ignored = 0;
+		int applied = s_keys.ParseCfg( text, &ignored );
+		AccessModLog::Write( "Felhasznaloi billentyuprofil betoltve: %d hozzarendeles, %d ismeretlen sor kihagyva.",
+			applied, ignored );
+	}
+	else
+	{
+		SyncKeysFromEngine();
+	}
+	s_menu.SetKeyLayout( &s_keys );
+	ApplyKeyLayout();
+}
+
+// Rögzítés indítása: a következő billentyűleütés lesz az új billentyű.
+static void BeginKeyCapture( int action )
+{
+	std::string msg = s_rebind.Begin( &s_keys, action );
+	SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	if ( s_rebind.GetState() == AccessModKeys::RebindSession::STATE_WAITING_KEY )
+	{
+		s_capturingKey = true;
+		s_captureStartTick = g_pInputSystem ? g_pInputSystem->GetPollTick() : 0;
+	}
+}
+
+// A rögzítés/ döntés lezárása: érvényesítés, mentés, visszajelzés,
+// visszatérés a billentyűlistára.
+static void FinishKeyCapture( const std::string &msg )
+{
+	s_capturingKey = false;
+	if ( s_rebind.GetState() == AccessModKeys::RebindSession::STATE_DONE )
+	{
+		ApplyKeyLayout();
+		SaveKeyProfile();
+	}
+	SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	s_menu.ReturnToKeys( s_rebind.Action() );
+	AccessModSpeech::Speak( s_menu.AnnounceText(),
+		AccessModSpeechQueue::PRIO_STATUS, false );
+}
+
+// Egy rögzített billentyű feldolgozása; ütközés/figyelmeztetés esetén a
+// menü döntési szintje nyílik meg.
+static void HandleCapturedKey( const std::string &keyName )
+{
+	std::string msg = s_rebind.FeedKey( keyName );
+	using namespace AccessModKeys;
+	if ( s_rebind.GetState() == RebindSession::STATE_CONFLICT )
+	{
+		s_capturingKey = false;
+		s_menu.OpenKeysConflict();
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModSpeech::Speak( s_menu.AnnounceText(),
+			AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+	else if ( s_rebind.GetState() == RebindSession::STATE_NVDA_WARN )
+	{
+		s_capturingKey = false;
+		s_menu.OpenKeysNvdaWarn();
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModSpeech::Speak( s_menu.AnnounceText(),
+			AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+	else
+	{
+		FinishKeyCapture( msg );
+	}
+}
+
+// Képkockánkénti rögzítés: az első, a rögzítés kezdete után lenyomott
+// billentyűt/egérgombot vesszük új billentyűnek. Az Escape megszakít.
+static void UpdateKeyCapture()
+{
+	if ( !s_capturingKey || !g_pInputSystem )
+		return;
+	for ( int code = KEY_FIRST + 1; code <= MOUSE_LAST; ++code )
+	{
+		if ( g_pInputSystem->GetButtonPressedTick( (ButtonCode_t)code ) > s_captureStartTick )
+		{
+			const char *name = g_pInputSystem->ButtonCodeToString( (ButtonCode_t)code );
+			if ( name && name[0] )
+				HandleCapturedKey( name );
+			return;
+		}
+	}
+}
+
+static std::string SanitizeProfileName( const char *pArg )
+{
+	std::string name = pArg ? pArg : "";
+	std::string clean;
+	for ( size_t i = 0; i < name.size(); ++i )
+	{
+		char c = name[i];
+		if ( isalnum( (unsigned char)c ) || c == '_' || c == '-' || c == '.' )
+			clean += c;
+	}
+	if ( clean.empty() )
+		clean = "accessmod_keys_export";
+	if ( clean.size() < 4 || clean.compare( clean.size() - 4, 4, ".cfg" ) != 0 )
+		clean += ".cfg";
+	return clean;
+}
+
+// --- Bemondott saját menü (egyesített kiadás: játékválasztás egy menüből) ---
+// Főmenü: Folytatás / Játékválasztás (Half-Life 2, Episode One, Episode Two)
+// / Beállítások / Kilépés; kampányonként új játék és fejezetválasztás.
+// Az állapotgép motorfüggetlen (shared/spoken_menu.h), itt csak a
+// bemondás és a végrehajtás (map/load/quit/convar) történik.
+static void AnnounceMenu()
+{
+	AccessModSpeech::Speak( s_menu.AnnounceText(), AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
+static void ExecuteMenuAction( const AccessModMenu::Action &a )
+{
+	using namespace AccessModMenu;
+	char cmd[256];
+	switch ( a.type )
+	{
+	case ACTION_CONTINUE:
+		SpeakIfEnabled( "Folytatás: a legutóbbi gyorsmentés betöltése.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		engine->ClientCmd( "load quick" );
+		break;
+	case ACTION_NEW_GAME:
+	case ACTION_CHAPTER:
+		snprintf( cmd, sizeof( cmd ), "map %s", a.map.c_str() );
+		AccessModLog::Write( "Menu: palya inditasa: %s (kampany: %s)",
+			a.map.c_str(), AccessModCampaign::Folder( a.campaign ) );
+		engine->ClientCmd( cmd );
+		break;
+	case ACTION_QUIT:
+		engine->ClientCmd( "quit" );
+		break;
+	case ACTION_SETTING:
+		if ( a.setting == "speech" )
+		{
+			bool on = !accessmod_speech_enabled.GetBool();
+			accessmod_speech_enabled.SetValue( on ? 1 : 0 );
+			AccessModSpeech::Speak( on ? "Beszéd bekapcsolva." : "Beszéd kikapcsolva.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+		}
+		else if ( a.setting == "health_warnings" )
+		{
+			bool on = !accessmod_health_warnings.GetBool();
+			accessmod_health_warnings.SetValue( on ? 1 : 0 );
+			SpeakIfEnabled( on ? "Alacsony életerő figyelmeztetése bekapcsolva."
+				: "Alacsony életerő figyelmeztetése kikapcsolva.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+		}
+		else if ( a.setting == "combat_assist" )
+		{
+			int level = ( accessmod_combat_assist.GetInt() + 1 ) % 4;
+			accessmod_combat_assist.SetValue( level );
+			if ( level < 2 )
+				StopAutoFire();
+			AnnounceCombatMode();
+		}
+		else if ( a.setting == "version" )
+		{
+			CheckForUpdate( true );
+		}
+		else if ( a.setting == "auto_fire" )
+		{
+			bool on = !accessmod_combat_auto_fire.GetBool();
+			accessmod_combat_auto_fire.SetValue( on ? 1 : 0 );
+			SpeakIfEnabled( on ? "Automatikus tüzelés bekapcsolva."
+				: "Automatikus tüzelés kikapcsolva.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+		}
+		break;
+	case ACTION_KEY_REBIND:
+		BeginKeyCapture( AccessModKeys::FindAction( a.setting ) );
+		break;
+	case ACTION_KEYS_RESET:
+		s_keys.ResetDefaults();
+		ApplyKeyLayout();
+		SaveKeyProfile();
+		SpeakIfEnabled( "Alapértelmezett billentyűkiosztás visszaállítva és elmentve.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AnnounceMenu();
+		break;
+	case ACTION_KEYS_CONFLICT_CHOICE:
+	{
+		using namespace AccessModKeys;
+		RebindSession::ConflictChoice choice =
+			a.setting == "swap" ? RebindSession::CHOICE_SWAP
+			: ( a.setting == "overwrite" ? RebindSession::CHOICE_OVERWRITE
+				: RebindSession::CHOICE_CANCEL );
+		FinishKeyCapture( s_rebind.ResolveConflict( choice ) );
+		break;
+	}
+	case ACTION_KEYS_NVDA_CHOICE:
+	{
+		bool proceed = ( a.setting == "confirm" );
+		std::string msg = s_rebind.ConfirmNvda( proceed );
+		if ( s_rebind.GetState() == AccessModKeys::RebindSession::STATE_CONFLICT )
+		{
+			// NVDA-figyelmeztetés után még ütközés is lehet.
+			s_menu.OpenKeysConflict();
+			SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+			AccessModSpeech::Speak( s_menu.AnnounceText(),
+				AccessModSpeechQueue::PRIO_STATUS, false );
+		}
+		else
+		{
+			FinishKeyCapture( msg );
+		}
+		break;
+	}
+	default:
+		AnnounceMenu();
+		break;
+	}
+}
+
+static void CC_Menu() { s_menu.Open(); AnnounceMenu(); }
+static ConCommand accessmod_menu( "accessmod_menu", CC_Menu,
+	"Bemondott AccessMod menü megnyitása (játékválasztás: HL2, Episode One, Episode Two)" );
+
+static void CC_MenuNext() { if ( s_capturingKey ) return; if ( s_menu.IsOpen() ) { s_menu.Move( 1 ); AnnounceMenu(); } }
+static ConCommand accessmod_menu_next( "accessmod_menu_next", CC_MenuNext, "Menü: következő elem" );
+
+static void CC_MenuPrev() { if ( s_capturingKey ) return; if ( s_menu.IsOpen() ) { s_menu.Move( -1 ); AnnounceMenu(); } }
+static ConCommand accessmod_menu_prev( "accessmod_menu_prev", CC_MenuPrev, "Menü: előző elem" );
+
+static void CC_MenuSelect() { if ( s_capturingKey ) return; if ( s_menu.IsOpen() ) ExecuteMenuAction( s_menu.Select() ); }
+static ConCommand accessmod_menu_select( "accessmod_menu_select", CC_MenuSelect, "Menü: aktuális elem kiválasztása" );
+
+static void CC_MenuBack()
+{
+	if ( s_capturingKey )
+		return; // rögzítés alatt minden billentyű az új billentyű lehet
+	if ( s_menu.IsOpen() && s_menu.IsKeysChoiceLevel() )
+	{
+		// Döntési szinten a Vissza „mégse" döntés.
+		using namespace AccessModMenu;
+		Action a;
+		a.type = s_menu.GetLevel() == LEVEL_KEYS_CONFLICT
+			? ACTION_KEYS_CONFLICT_CHOICE : ACTION_KEYS_NVDA_CHOICE;
+		a.setting = "cancel";
+		ExecuteMenuAction( a );
+		return;
+	}
+	if ( s_menu.IsOpen() )
+	{
+		s_menu.Back();
+		if ( s_menu.IsOpen() )
+			AnnounceMenu();
+		else
+			SpeakIfEnabled( "Menü bezárva.", AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+}
+static ConCommand accessmod_menu_back( "accessmod_menu_back", CC_MenuBack, "Menü: vissza vagy bezárás" );
+
+static void CC_Keys() { s_menu.SetKeyLayout( &s_keys ); s_menu.OpenKeys(); AnnounceMenu(); }
+static ConCommand accessmod_keys( "accessmod_keys", CC_Keys,
+	"Bemondott billentyűbeállítás megnyitása" );
+
+static void CC_KeysExport( const CCommand &args )
+{
+	std::string fileName = SanitizeProfileName( args.ArgC() > 1 ? args[1] : NULL );
+	if ( SaveKeyProfile( fileName ) )
+	{
+		std::string msg = "Billentyűkiosztás exportálva a cfg mappába: " + fileName +
+			". Ez a fájl megosztható és biztonsági mentésként is használható.";
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+	else
+	{
+		SpeakIfEnabled( "Az exportálás nem sikerült, a fájl nem írható.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+}
+static ConCommand accessmod_keys_export( "accessmod_keys_export", CC_KeysExport,
+	"Billentyűkiosztás exportálása cfg fájlba (cfg mappa)" );
+
+static void CC_KeysImport( const CCommand &args )
+{
+	std::string fileName = SanitizeProfileName( args.ArgC() > 1 ? args[1] : NULL );
+	std::string text;
+	if ( !ReadTextFile( KeyProfilePath( fileName ), text ) )
+	{
+		std::string msg = "Nem találom a fájlt a cfg mappában: " + fileName;
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	int ignored = 0;
+	int applied = s_keys.ParseCfg( text, &ignored );
+	ApplyKeyLayout();
+	SaveKeyProfile();
+	char buf[384];
+	snprintf( buf, sizeof( buf ),
+		"Billentyűkiosztás importálva: %d hozzárendelés átvéve, %d ismeretlen sor kihagyva. A kiosztás elmentve.",
+		applied, ignored );
+	SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModLog::Write( "Billentyukiosztas importalva: %s (%d atvetve, %d kihagyva)",
+		fileName.c_str(), applied, ignored );
+}
+static ConCommand accessmod_keys_import( "accessmod_keys_import", CC_KeysImport,
+	"Billentyűkiosztás importálása cfg fájlból (cfg mappa)" );
+
+// --- Képkockánkénti frissítés ----------------------------------------------
+class CAccessModClientSystem : public CAutoGameSystemPerFrame
+{
+public:
+	virtual void Update( float frametime )
+	{
+		(void)frametime;
+		AccessModSpeech::Update();
+		AccessModMission::Update();
+		UpdateHealthWarnings();
+		UpdateTargeting();
+		UpdateNavigation();
+		UpdateKeyCapture();
+	}
+};
+static CAccessModClientSystem s_accessModSystem;
+
+void AccessMod_ClientInit()
+{
+	if ( s_initialized )
+		return;
+	s_initialized = true;
+
+	s_gameDir = engine ? engine->GetGameDirectory() : ".";
+	AccessModLog::Init( s_gameDir.c_str(), "accessmod_client.log" );
+	AccessModLog::Write( "AccessMod kliens inicializalas. Verzió: %s. Mod mappa: %s",
+		AccessModVersion::Current(), s_gameDir.c_str() );
+
+	usermessages->HookMessage( "Battery", __MsgFunc_AccessModBattery );
+	usermessages->HookMessage( "AccessModScene", __MsgFunc_AccessModScene );
+	usermessages->HookMessage( "AccessModTargets", __MsgFunc_AccessModTargets );
+	usermessages->HookMessage( "AccessModScan", __MsgFunc_AccessModScan );
+	usermessages->HookMessage( "AccessModNavPath", __MsgFunc_AccessModNavPath );
+
+	bool speechOk = AccessModSpeech::Init( s_gameDir.c_str() );
+	if ( speechOk )
+	{
+		std::string reader = AccessModSpeech::ScreenReaderName();
+		std::string text = std::string( "AccessMod " ) + AccessModVersion::Current() + " betöltve.";
+		if ( !reader.empty() )
+			text += " Képernyőolvasó észlelve: " + reader + ".";
+		else
+			text += " Képernyőolvasó nem észlelhető, tartalék hangot használok.";
+		text += " A bemondott menühöz nyomd meg az F2 billentyűt: játékválasztás, fejezetválasztás és folytatás egy helyen. A feladat bemondásához használd az F7 billentyűt.";
+		SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_STATUS, false );
+	}
+	else
+	{
+		Warning( "[AccessMod] A beszéd nem elérhető, részletek az accessmod_client.log fájlban.\n" );
+	}
+
+	engine->ClientCmd( "exec accessmod.cfg" );
+	// Csendes frissítésellenőrzés: csak új verzió esetén szól, és
+	// akkor is csak értesít; telepíteni a felhasználó dönt.
+	CheckForUpdate( false );
+	// Felhasználói billentyűprofil: az alapértelmezett kötések után
+	// töltődik, így a saját kiosztás érvényesül.
+	LoadKeyProfile();
+}
+
+void AccessMod_ClientShutdown()
+{
+	StopAutoFire();
+	StopNavMovement();
+	s_nav.Reset();
+	AccessModLog::Write( "AccessMod kliens leallitas." );
+	AccessModSpeech::Shutdown();
+	s_initialized = false;
+}
+
+void AccessMod_ClientLevelInit( const char *pMapName )
+{
+	AccessModLog::Write( "Palya betoltese: %s", pMapName ? pMapName : "?" );
+	s_armor = -1;
+	s_healthMonitor.Reset();
+	StopAutoFire();
+	s_targetSelector.Reset();
+	s_reloadMonitor.Reset();
+	s_pendingTargetCycle = 0;
+	StopNavMovement();
+	s_nav.Reset();
+	s_scanner.Reset();
+	s_pendingScanAction = 0;
+	AccessModMission::LoadForMap( s_gameDir.c_str(), pMapName );
+	AccessModSceneGuide::LoadForMap( s_gameDir.c_str(), pMapName );
+	char buf[384];
+	AccessModCampaign::Campaign campaign = AccessModCampaign::Detect( pMapName );
+	if ( campaign != AccessModCampaign::CAMPAIGN_UNKNOWN )
+		snprintf( buf, sizeof( buf ), "%s. Pálya betöltve: %s.",
+			AccessModCampaign::NameHu( campaign ), pMapName ? pMapName : "ismeretlen" );
+	else
+		snprintf( buf, sizeof( buf ), "Pálya betöltve: %s.", pMapName ? pMapName : "ismeretlen" );
+	SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_STATUS, false );
+	if ( AccessModMission::HasSteps() )
+		AccessModMission::AnnounceCurrent( true );
+}
