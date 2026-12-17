@@ -1,0 +1,45 @@
+// Half-Life 2 - AccessMod jelenetleírások
+// Pálya: d1_trainstation_05 (A Red Letter Day - jelenetek a laborban)
+//
+// A leírások a pálya ismert jelenetei alapján készültek, saját magyar
+// összefoglalással (nem a játék feliratszövegével). Az illesztés
+// egyelőre részleges (match_scene_contains): a pontos entitásneveket
+// és koreografiafájlokat az első játékbeli teszt naplója alapján
+// rögzítjük. Játékbeli igazolásra vár.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"scenes"
+{
+	"map"		"d1_trainstation_05"
+	"title"		"A Red Letter Day - jelenetek a laborban"
+
+	"scene"
+	{
+		"id"		"trainstation05_labor"
+		"title"		"Találkozás Kleinerrel és Barneyval"
+		"description"		"Dr. Kleiner laborjában a tudós és Barney fogad. Megbeszélik, hogy a teleporttal Eli Vance laborjába küldenek téged és Alyxot, mielőtt a katonák rátok találnak."
+		"speakers"		"Dr. Kleiner, Barney és Alyx"
+		"dialogue"		"Kleiner örül, hogy épségben megérkeztél, Barney viccelődik a régi időkről. A terv: Alyx megy át először a teleporton, utána te."
+		"player_action"		"Maradj a laborban, és kövesd az utasításaikat: előbb a HEV ruhát veszed fel."
+		"after"		"Menj a tárolóhoz, és vedd fel a HEV ruhát."
+		"duration_hint"		"kb. két percig"
+		"match_scene_contains"		"kleiner"
+		"major"		"1"
+	}
+
+	"scene"
+	{
+		"id"		"trainstation05_teleport_jelenet"
+		"title"		"A teleport félresikerül"
+		"description"		"A teleportgép működésbe lép, Alyx átjut, de amikor rajtad a sor, a gép meghibásodik. Villanások és torzulások közepette nem Eli laborjába érkezel, hanem a város egy másik pontjára, a katonák közelébe."
+		"speakers"		"Dr. Kleiner, Alyx és Barney"
+		"dialogue"		"Kleiner és Barney kétségbeesetten próbálja helyrehozni a gépet, miközben te a teleportban rekedsz. Végül a gép kivet magából, rossz helyen."
+		"player_action"		"Állj a platformon, és hallgasd végig a jelenetet: mozogni nem kell."
+		"after"		"A járdáról leugorva folytasd az utat; Barney hamarosan a segítségedre siet egy feszítővassal."
+		"duration_hint"		"kb. két percig"
+		"match_scene_contains"		"kleiner"
+		"major"		"1"
+	}
+
+}
