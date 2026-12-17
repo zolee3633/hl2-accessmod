@@ -1,0 +1,602 @@
+; Half-Life 2 AccessMod - akadálymentes Windows-telepítő (Inno Setup)
+;
+; Egy mod az egyesített Steam-kiadáshoz (Half-Life 2 + Episode One +
+; Episode Two egyetlen játékból választható).
+;
+; Szabványos varázsló-vezérlők, NVDA-val felolvasható. A telepítő:
+;   - észleli a Steam telepítését (registry: HKCU\Software\Valve\Steam),
+;   - ellenőrzi az egyesített Half-Life 2 telepítést (AppID 220:
+;     appmanifest_220.acf és steamapps\common\Half-Life 2\hl2,
+;     episodic, ep2 mappák),
+;   - ellenőrzi a Source SDK Base 2013 Singleplayer meglétét
+;     (appmanifest_243730.acf): a mod saját DLL-jei ezen a motoron
+;     futnak, az egyesített HL2 önmagában nem tölt be mod-DLL-t.
+;     Hiány esetén magyarul figyelmeztet és útmutatást ad,
+;   - a modot a steamapps\sourcemods\hl2_accessmod mappába másolja,
+;   - asztali és Start menü parancsikont hoz létre,
+;   - eltávolítót ad (a naplók és mentések megmaradnak, lásd README).
+;
+; Frissítéskor (korábbi telepítés észlelésekor):
+;   - kiolvassa a telepített verziót (accessmod_version.txt, illetve
+;     a Windows eltávolítási bejegyzése), és magyarul tájékoztat,
+;   - biztonsági másolatot készít a felhasználói adatokról a mod
+;     backup\pre-<régi verzió>-<dátum> mappájába: billentyűprofil és
+;     cfg fájlok, mentések (save mappa), naplók (*.log),
+;   - a felhasználói fájlokat nem írja felül (cfg\accessmod.cfg csak
+;     akkor kerül be, ha még nincs; a billentyűprofil, a mentések és
+;     a naplók érintetlenek), így a beállítások megmaradnak,
+;   - visszaállás az előző verzióra: a régi telepítő újrafuttatása,
+;     szükség esetén a backup mappából a cfg/save fájlok visszamásolása
+;     (részletek a README frissítési fejezetében).
+; A frissítés soha nem történik meg magától: ezt a telepítőt a
+; felhasználó tölti le és indítja el, jóváhagyással.
+;
+; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
+; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
+;   ISCC.exe /DMyAppVersion=0.8.0 installer\accessmod.iss
+
+#ifndef MyAppVersion
+  #define MyAppVersion "0.8.0"
+#endif
+#define MyAppName "Half-Life 2 - AccessMod"
+#define MyAppPublisher "AccessMod projekt"
+#define ModDirName "hl2_accessmod"
+
+[Setup]
+AppId={{8F3A2C41-6B7D-4E5A-9C1F-ACCE550D0001}
+; A fenti GUID a [Code] resz eltavolitasi-kulcs kereseseiben is szerepel literal formaban; egyutt modositando.
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={code:GetDefaultModDir}
+DisableDirPage=no
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\dist
+OutputBaseFilename=hl2_accessmod_telepito_{#MyAppVersion}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+; A mod mappa neve rögzített, a telepítő nem tesz hozzá verzió-almappát.
+DirExistsWarning=no
+
+[Languages]
+Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Asztali parancsikon létrehozása"; GroupDescription: "Parancsikonok:"
+Name: "startmenuicon"; Description: "Start menü parancsikon létrehozása"; GroupDescription: "Parancsikonok:"
+
+[Files]
+; A programfájlok felülíródnak frissítéskor, a felhasználói adatok nem:
+; a billentyűprofil, a saját cfg, a mentések, a naplók és a biztonsági
+; másolatok érintetlenek maradnak.
+Source: "..\dist\package\{#ModDirName}\*"; DestDir: "{app}"; Excludes: "cfg\accessmod.cfg,cfg\accessmod_keys.cfg,cfg\config.cfg,cfg\accessmod_latest_version.txt,save\*,backup\*,*.log"; Flags: recursesubdirs createallsubdirs ignoreversion
+; Az alapértelmezett cfg csak első telepítéskor kerül be; frissítéskor
+; a felhasználó saját beállításai maradnak érvényben.
+Source: "..\dist\package\{#ModDirName}\cfg\accessmod.cfg"; DestDir: "{app}\cfg"; Flags: onlyifdoesntexist ignoreversion
+Source: "..\dist\package\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autodesktop}\Half-Life 2 AccessMod"; Filename: "{code:GetSdkBaseExe}"; Parameters: "-game {#ModDirName}"; WorkingDir: "{code:GetSdkBaseDir}"; Tasks: desktopicon; Comment: "Half-Life 2 AccessMod indítása (HL2, Episode One és Episode Two egy modban)"
+Name: "{autoprograms}\Half-Life 2 AccessMod"; Filename: "{code:GetSdkBaseExe}"; Parameters: "-game {#ModDirName}"; WorkingDir: "{code:GetSdkBaseDir}"; Tasks: startmenuicon; Comment: "Half-Life 2 AccessMod indítása (HL2, Episode One és Episode Two egy modban)"
+Name: "{autoprograms}\Half-Life 2 AccessMod eltávolítása"; Filename: "{uninstallexe}"; Tasks: startmenuicon
+
+[Run]
+Filename: "{code:GetSdkBaseExe}"; Parameters: "-game {#ModDirName}"; WorkingDir: "{code:GetSdkBaseDir}"; Description: "AccessMod indítása most"; Flags: nowait postinstall skipifsilent unchecked
+
+[Code]
+var
+  SteamPath: String;
+  SdkBaseDir: String;
+  PreviousDir: String;
+  PreviousVersion: String;
+  BackupDir: String;
+
+function NormalizePath(P: String): String;
+begin
+  Result := P;
+  StringChangeEx(Result, '/', '\', True);
+  if (Length(Result) > 0) and (Result[Length(Result)] = '\') then
+    Delete(Result, Length(Result), 1);
+end;
+
+function FindSteamPath(): String;
+var
+  P: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKCU, 'Software\Valve\Steam', 'SteamPath', P) then
+    Result := NormalizePath(P)
+  else if RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Valve\Steam', 'InstallPath', P) then
+    Result := NormalizePath(P)
+  else if RegQueryStringValue(HKLM, 'SOFTWARE\Valve\Steam', 'InstallPath', P) then
+    Result := NormalizePath(P);
+end;
+
+{ Steam könyvtárak: a fő telepítés + libraryfolders.vdf "path" bejegyzései.
+  Egyszerű szöveges keresés, elég a manifest/exe megtalálásához. }
+procedure CollectLibraryRoots(Roots: TStringList);
+var
+  VdfPath, Line, P: String;
+  Lines: TArrayOfString;
+  I, Q1, Q2: Integer;
+begin
+  Roots.Add(SteamPath);
+  VdfPath := SteamPath + '\steamapps\libraryfolders.vdf';
+  if LoadStringsFromFile(VdfPath, Lines) then
+  begin
+    for I := 0 to GetArrayLength(Lines) - 1 do
+    begin
+      Line := Lines[I];
+      if Pos('"path"', Line) > 0 then
+      begin
+        Q1 := Pos('"', Copy(Line, Pos('"path"', Line) + 6, Length(Line)));
+        if Q1 > 0 then
+        begin
+          P := Copy(Line, Pos('"path"', Line) + 6 + Q1, Length(Line));
+          Q2 := Pos('"', P);
+          if Q2 > 1 then
+          begin
+            P := Copy(P, 1, Q2 - 1);
+            StringChangeEx(P, '\\', '\', True);
+            Roots.Add(NormalizePath(P));
+          end;
+        end;
+      end;
+    end;
+  end;
+end;
+
+function FindSdkBaseDir(): String;
+var
+  Roots: TStringList;
+  I: Integer;
+  Candidate: String;
+begin
+  Result := '';
+  Roots := TStringList.Create;
+  try
+    CollectLibraryRoots(Roots);
+    for I := 0 to Roots.Count - 1 do
+    begin
+      Candidate := Roots[I] + '\steamapps\common\Source SDK Base 2013 Singleplayer';
+      if FileExists(Candidate + '\hl2.exe') then
+      begin
+        Result := Candidate;
+        Exit;
+      end;
+    end;
+  finally
+    Roots.Free;
+  end;
+end;
+
+function SdkBaseManifestExists(): Boolean;
+var
+  Roots: TStringList;
+  I: Integer;
+begin
+  Result := False;
+  Roots := TStringList.Create;
+  try
+    CollectLibraryRoots(Roots);
+    for I := 0 to Roots.Count - 1 do
+    begin
+      if FileExists(Roots[I] + '\steamapps\appmanifest_243730.acf') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  finally
+    Roots.Free;
+  end;
+end;
+
+
+{ Egyesített Half-Life 2 (AppID 220): a 20. évfordulós frissítés óta egy
+  telepítés tartalmazza mindhárom kampányt; a tartalommappák:
+  common\Half-Life 2\hl2, episodic (Episode One), ep2 (Episode Two). }
+function FindUnifiedHl2Dir(): String;
+var
+  Roots: TStringList;
+  I: Integer;
+  Candidate: String;
+begin
+  Result := '';
+  Roots := TStringList.Create;
+  try
+    CollectLibraryRoots(Roots);
+    for I := 0 to Roots.Count - 1 do
+    begin
+      Candidate := Roots[I] + '\steamapps\common\Half-Life 2';
+      if DirExists(Candidate + '\hl2') and DirExists(Candidate + '\episodic')
+        and DirExists(Candidate + '\ep2') then
+      begin
+        Result := Candidate;
+        Exit;
+      end;
+    end;
+  finally
+    Roots.Free;
+  end;
+end;
+
+function UnifiedHl2ManifestExists(): Boolean;
+var
+  Roots: TStringList;
+  I: Integer;
+begin
+  Result := False;
+  Roots := TStringList.Create;
+  try
+    CollectLibraryRoots(Roots);
+    for I := 0 to Roots.Count - 1 do
+    begin
+      if FileExists(Roots[I] + '\steamapps\appmanifest_220.acf') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  finally
+    Roots.Free;
+  end;
+end;
+
+function GetDefaultModDir(Param: String): String;
+begin
+  if SteamPath <> '' then
+    Result := SteamPath + '\steamapps\sourcemods\{#ModDirName}'
+  else
+    Result := ExpandConstant('{userdocs}') + '\{#ModDirName}';
+end;
+
+function GetSdkBaseDir(Param: String): String;
+begin
+  if SdkBaseDir <> '' then
+    Result := SdkBaseDir
+  else if SteamPath <> '' then
+    Result := SteamPath + '\steamapps\common\Source SDK Base 2013 Singleplayer'
+  else
+    Result := ExpandConstant('{app}');
+end;
+
+function GetSdkBaseExe(Param: String): String;
+begin
+  Result := GetSdkBaseDir('') + '\hl2.exe';
+end;
+
+function FindPreviousInstall(): String; forward;
+function PreviousDisplayVersion(): String; forward;
+function CompareVersions(A, B: String): Integer; forward;
+
+function InitializeSetup(): Boolean;
+var
+  Msg: String;
+begin
+  Result := True;
+  SteamPath := FindSteamPath();
+  SdkBaseDir := '';
+  if SteamPath = '' then
+  begin
+    Msg := 'A telepítő nem találta a Steam telepítését.' + #13#10#13#10 +
+      'Az AccessMod a Steam sourcemods mappájába települ, és a Source SDK ' +
+      'Base 2013 Singleplayer motoron fut, az egyesített Half-Life 2 ' +
+      '(Episode One és Episode Two is) tartalmával. Telepítsd a Steamet, majd ' +
+      'futtasd újra ezt a telepítőt. Ha a Steam mégis telepítve van, ' +
+      'folytathatod, és a következő oldalon kézzel megadhatod a mod ' +
+      'mappáját (Steam\steamapps\sourcemods\hl2_accessmod).' + #13#10#13#10 +
+      'Folytatod a telepítést?';
+    if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
+      Result := False;
+    Exit;
+  end;
+
+  if (FindUnifiedHl2Dir() = '') and (not UnifiedHl2ManifestExists()) then
+  begin
+    Msg := 'Az egyesített Half-Life 2 telepítés (amely az Episode One és ' +
+      'Episode Two kampányt is tartalmazza) nem található a Steam ' +
+      'könyvtárakban. Az AccessMod mindhárom kampányhoz ezt a telepítést ' +
+      'feltételezi.' + #13#10#13#10 +
+      'Telepítés: Steam könyvtár, "Half-Life 2", Telepítés. Egyetlen ' +
+      'telepítés elég: a három kampány egy játékból választható.' +
+      #13#10#13#10 + 'A modot ettől még feltelepítheted most. Folytatod?';
+    if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+
+  SdkBaseDir := FindSdkBaseDir();
+  if (SdkBaseDir = '') and (not SdkBaseManifestExists()) then
+  begin
+    Msg := 'A Source SDK Base 2013 Singleplayer nem található a Steam ' +
+      'könyvtárakban. Enélkül az AccessMod nem fog elindulni.' + #13#10#13#10 +
+      'Telepítés: Steam könyvtár, Eszközök (Tools) szűrő, ' +
+      '"Source SDK Base 2013 Singleplayer", Telepítés. Ha a mod ezután ' +
+      'sem indul, a SDK Base tulajdonságainál a Béták fülön válaszd az ' +
+      '"upcoming" ágat, ha elérhető.' + #13#10#13#10 +
+      'A modot ettől még feltelepítheted most, és az SDK Base-t később ' +
+      'is telepítheted. Folytatod?';
+    if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
+      Result := False;
+  end;
+
+  { Korábbi telepítés: frissítési tájékoztatás jóváhagyással. }
+  PreviousDir := FindPreviousInstall();
+  PreviousVersion := PreviousDisplayVersion();
+  if (PreviousDir <> '') and not WizardSilent then
+  begin
+    if (PreviousVersion <> '') and
+       (CompareVersions(PreviousVersion, '{#MyAppVersion}') > 0) then
+    begin
+      Msg := 'Figyelem: a telepített AccessMod verzió (' +
+        PreviousVersion + ') újabb, mint ez a telepítő ' +
+        '({#MyAppVersion}). Ez visszaállás lenne egy régebbi ' +
+        'verzióra. A beállításaid, billentyűprofilod és mentéseid ' +
+        'megmaradnak, és biztonsági másolat is készül a mod backup ' +
+        'mappájába.' + #13#10#13#10 + 'Folytatod a visszaállást?';
+      if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
+        Result := False;
+    end
+    else if PreviousVersion = '{#MyAppVersion}' then
+    begin
+      Msg := 'Az AccessMod {#MyAppVersion} verziója már telepítve ' +
+        'van. Ez újratelepítés/javítás lesz: a beállításaid, ' +
+        'billentyűprofilod és mentéseid megmaradnak, és biztonsági ' +
+        'másolat készül a mod backup mappájába.' + #13#10#13#10 +
+        'Folytatod?';
+      if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
+        Result := False;
+    end
+    else
+    begin
+      Msg := 'Korábbi AccessMod telepítést találtam' +
+        ' (verzió: ' + PreviousVersion + '). Ez frissítés lesz ' +
+        '{#MyAppVersion} verzióra.' + #13#10#13#10 +
+        'A beállításaid, a billentyűprofilod, a mentéseid és a ' +
+        'naplóid megmaradnak. Frissítés előtt biztonsági másolat ' +
+        'készül róluk a mod backup mappájába, így vissza tudsz állni ' +
+        'az előző verzióra.' + #13#10#13#10 + 'Folytatod a frissítést?';
+      if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
+        Result := False;
+    end;
+  end;
+end;
+
+{ --- Frissítés: korábbi telepítés, biztonsági mentés, megőrzés --- }
+
+function ReadInstalledVersion(Dir: String): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Line: String;
+begin
+  Result := '';
+  if LoadStringsFromFile(Dir + '\accessmod_version.txt', Lines) then
+  begin
+    for I := 0 to GetArrayLength(Lines) - 1 do
+    begin
+      Line := Trim(Lines[I]);
+      if Copy(Line, 1, 8) = 'version=' then
+      begin
+        Result := Trim(Copy(Line, 9, Length(Line)));
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+function FindPreviousInstall(): String;
+var
+  P: String;
+begin
+  Result := '';
+  { Az Inno Setup eltávolítási bejegyzése az előző telepítés helye és
+    verziója. }
+  if RegQueryStringValue(HKCU,
+      'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A2C41-6B7D-4E5A-9C1F-ACCE550D0001}_is1',
+      'InstallLocation', P) and (P <> '') then
+    Result := NormalizePath(P)
+  else if RegQueryStringValue(HKLM,
+      'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A2C41-6B7D-4E5A-9C1F-ACCE550D0001}_is1',
+      'InstallLocation', P) and (P <> '') then
+    Result := NormalizePath(P);
+  if (Result <> '') and not DirExists(Result) then
+    Result := '';
+  if Result = '' then
+  begin
+    { Telepítő nélküli (zip) korábbi telepítés a szokásos helyen. }
+    P := GetDefaultModDir('');
+    if FileExists(P + '\gameinfo.txt') then
+      Result := P;
+  end;
+end;
+
+function PreviousDisplayVersion(): String;
+var
+  P: String;
+begin
+  Result := '';
+  if PreviousDir <> '' then
+    Result := ReadInstalledVersion(PreviousDir);
+  if Result = '' then
+  begin
+    if RegQueryStringValue(HKCU,
+        'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A2C41-6B7D-4E5A-9C1F-ACCE550D0001}_is1',
+        'DisplayVersion', P) then
+      Result := P
+    else if RegQueryStringValue(HKLM,
+        'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A2C41-6B7D-4E5A-9C1F-ACCE550D0001}_is1',
+        'DisplayVersion', P) then
+      Result := P;
+  end;
+end;
+
+{ Egyszerű verzióösszehasonlítás: -1, 0 vagy 1. }
+function CompareVersions(A, B: String): Integer;
+var
+  PartsA, PartsB: TArrayOfString;
+  I, VA, VB: Integer;
+begin
+  Result := 0;
+  StringChangeEx(A, '-', '.', True);
+  StringChangeEx(B, '-', '.', True);
+  PartsA := StringSplit(A, ['.'], stExcludeEmpty);
+  PartsB := StringSplit(B, ['.'], stExcludeEmpty);
+  for I := 0 to 2 do
+  begin
+    VA := 0; VB := 0;
+    if I < GetArrayLength(PartsA) then VA := StrToIntDef(PartsA[I], 0);
+    if I < GetArrayLength(PartsB) then VB := StrToIntDef(PartsB[I], 0);
+    if VA < VB then begin Result := -1; Exit; end;
+    if VA > VB then begin Result := 1; Exit; end;
+  end;
+end;
+
+function CopyTree(SrcDir, DstDir: String): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := True;
+  if not DirExists(SrcDir) then
+    Exit;
+  if not ForceDirectories(DstDir) then
+  begin
+    Result := False;
+    Exit;
+  end;
+  if FindFirst(SrcDir + '\*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          begin
+            if not CopyTree(SrcDir + '\' + FindRec.Name,
+                DstDir + '\' + FindRec.Name) then
+              Result := False;
+          end
+          else if not FileCopy(SrcDir + '\' + FindRec.Name,
+              DstDir + '\' + FindRec.Name, False) then
+            Result := False;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function BackupOneFile(Src, DstDir: String): Boolean;
+begin
+  Result := True;
+  if FileExists(Src) then
+  begin
+    ForceDirectories(DstDir);
+    Result := FileCopy(Src, DstDir + '\' + ExtractFileName(Src), False);
+  end;
+end;
+
+{ Biztonsági másolat a felhasználói adatokról frissítés előtt.
+  Visszatérési érték: a mentés mappája, vagy üres szöveg hiba esetén. }
+function BackupUserData(AppDir: String): String;
+var
+  Stamp, OldVer, Dst: String;
+  Ok: Boolean;
+  FindRec: TFindRec;
+  Info: TArrayOfString;
+begin
+  Result := '';
+  OldVer := PreviousVersion;
+  if OldVer = '' then
+    OldVer := ReadInstalledVersion(AppDir);
+  if OldVer = '' then
+    OldVer := 'ismeretlen';
+  Stamp := GetDateTimeString('yyyymmdd-hhnnss', '-', '-');
+  Dst := AppDir + '\backup\pre-' + OldVer + '-' + Stamp;
+  if not ForceDirectories(Dst) then
+    Exit;
+  Ok := True;
+  { cfg: billentyűprofil, saját beállítások, motor config }
+  if DirExists(AppDir + '\cfg') then
+    if not CopyTree(AppDir + '\cfg', Dst + '\cfg') then Ok := False;
+  { mentések }
+  if DirExists(AppDir + '\save') then
+    if not CopyTree(AppDir + '\save', Dst + '\save') then Ok := False;
+  { naplók a mod gyökerében }
+  if FindFirst(AppDir + '\*.log', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
+          if not BackupOneFile(AppDir + '\' + FindRec.Name, Dst) then
+            Ok := False;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  BackupOneFile(AppDir + '\accessmod_version.txt', Dst);
+  SetArrayLength(Info, 4);
+  Info[0] := 'AccessMod biztonsagi mentes frissites elott';
+  Info[1] := 'Korabbi verzio: ' + OldVer;
+  Info[2] := 'Uj verzio: {#MyAppVersion}';
+  Info[3] := 'Visszaallas: futtasd a regi telepitot, vagy masold vissza ' +
+    'ebbol a mappabol a cfg es save fajlokat a mod mappajaba.';
+  SaveStringsToFile(Dst + '\MENTES_INFO.txt', Info, False);
+  SetArrayLength(Info, 1);
+  Info[0] := Dst;
+  SaveStringsToFile(AppDir + '\backup\LAST_BACKUP.txt', Info, False);
+  if Ok then
+    Result := Dst;
+end;
+
+{ Telepítés előtt: ha a célmappában korábbi AccessMod van, biztonsági
+  másolat készül. Hiba esetén a telepítés nem indul el, hogy a
+  beállítások és mentések ne vesszenek el. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  AppDir: String;
+begin
+  Result := '';
+  AppDir := WizardDirValue;
+  BackupDir := '';
+  if FileExists(AppDir + '\gameinfo.txt') or
+     FileExists(AppDir + '\accessmod_version.txt') then
+  begin
+    BackupDir := BackupUserData(AppDir);
+    if BackupDir = '' then
+      Result := 'A frissítés előtti biztonsági mentés nem sikerült ' +
+        '(nem írható a mod mappa: ' + AppDir + '). A telepítés nem ' +
+        'indult el, a meglévő beállításaid és mentéseid érintetlenek. ' +
+        'Ellenőrizd a mappa írhatóságát, majd futtasd újra a telepítőt.'
+    else
+      Log('AccessMod frissítés: biztonsági mentés készült: ' + BackupDir);
+  end;
+end;
+
+{ Telepítés után: ha bármely felhasználói fájl mégis hiányozna,
+  a biztonsági mentésből pótoljuk. A mentés maga megmarad
+  visszaálláshoz. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  AppDir: String;
+begin
+  if (CurStep = ssPostInstall) and (BackupDir <> '') then
+  begin
+    AppDir := ExpandConstant('{app}');
+    if not FileExists(AppDir + '\cfg\accessmod_keys.cfg') then
+      BackupOneFile(BackupDir + '\cfg\accessmod_keys.cfg', AppDir + '\cfg');
+    if not FileExists(AppDir + '\cfg\accessmod.cfg') then
+      BackupOneFile(BackupDir + '\cfg\accessmod.cfg', AppDir + '\cfg');
+    if not DirExists(AppDir + '\save') and DirExists(BackupDir + '\save') then
+      CopyTree(BackupDir + '\save', AppDir + '\save');
+    Log('AccessMod frissítés kész. Biztonsági mentés: ' + BackupDir);
+  end;
+end;
