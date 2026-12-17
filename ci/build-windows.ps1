@@ -157,6 +157,8 @@ if (Test-Path $panelH) {
         -replace 'private\s+virtual\s+IForceVirtualInheritancePanel', 'public virtual IForceVirtualInheritancePanel' |
         Set-Content $panelH -NoNewline
     Write-Host "Panel virtuális bázis javítva: $panelH"
+    $panelLine = (Select-String -Path $panelH -Pattern 'class Panel' | Select-Object -First 1).Line
+    Write-Host "::warning title=Panel deklaráció::$panelLine"
 }
 
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
@@ -253,23 +255,6 @@ $optLines = @($clientProjText -split "`n" |
 $optDiag = ($optLines -join "%0A") -replace "%", "%25" -replace "`r", ""
 $optDiag = $optDiag -replace "%250A", "%0A"
 Write-Host "::warning title=Kliensprojekt kapcsolók::$optDiag"
-
-# Régi egyjátékos SDK: v141 (VS2017) toolsettel fordul, v143-mal nem
-# (deleted destructor C4624/C2282 a vgui Panel-leszármazottaknál).
-if ($env:GITHUB_ACTIONS -eq "true") {
-    $vsInstaller = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    $vsPath = & $vswhere -latest -property installationPath
-    if (-not (Test-Path "$vsPath\VC\Tools\MSVC\14.16.27023")) {
-        Write-Host "v141 toolset telepítése..."
-        $p = Start-Process $vsInstaller -ArgumentList @(
-            "modify", "--installPath", "`"$vsPath`"",
-            "--add", "Microsoft.VisualStudio.Component.VC.v141.x86.x64",
-            "--quiet", "--norestart", "--nocache"
-        ) -Wait -PassThru
-        Write-Host "vs_installer exit: $($p.ExitCode)"
-    }
-}
 
 $winSdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory -ErrorAction SilentlyContinue |
     Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
