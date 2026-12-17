@@ -1,0 +1,95 @@
+// Half-Life 2 - AccessMod küldetéslépések
+// Pálya: d1_trainstation_01 (Point Insertion - a játék eleje, MINTA)
+//
+// A történet elején kezdünk: ez az első annotált pálya. A lépések a
+// pálya ismert nyitószakasza alapján készültek, koordináták és pontos
+// entitásnevek nélkül. Az első felhasználói teszt entitásnaplója
+// (accessmod_dump_entities) alapján pontosítjuk őket: akkor kerülnek
+// be a target_pos / target_name értékek, és onnantól az automatikus
+// lépésváltás és a későbbi automatikus odavezetés is ezekre a
+// célpontokra támaszkodik. Addig a lépésváltás kézi: F12 /
+// accessmod_objective_next, visszafelé accessmod_objective_prev.
+// A nyitójeleneteket a jelenetadatbázis jelzi külön
+// (scenes/hl2/d1_trainstation_01.txt), J billentyűvel ismételhetők.
+//
+// Formátum: lásd az ugyanebben a mappában lévő README.md fájlt.
+
+"mission"
+{
+	"map"		"d1_trainstation_01"
+	"title"		"Point Insertion - érkezés City 17-be (minta)"
+
+	"step"
+	{
+		"id"			"trainstation01_gman_intro"
+		"title"			"G-Man bevezetője"
+		"instruction"	"A játék G-Man beszédével indul, irányításod még nincs. Hallgasd végig a jelenetet: a mod külön jelzi a kezdetét és a végét. Amikor a vonaton ébredsz, lépj tovább az F12 billentyűvel."
+		"hint1"			"Ez egy bevezető jelenet, nincs teendőd."
+		"hint2"			"Várj, amíg G-Man befejezi, és a vonat megérkezik City 17-be."
+		"hint3"			"Ne nyomj mozgásbillentyűt. A jelenet végén a vonaton találod magad, utasok között. Akkor nyomd meg az F12-t."
+		"action"		"wait"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"trainstation01_szallj_le"
+		"title"			"Szállj le a vonatról"
+		"instruction"	"A vonat megérkezett City 17 pályaudvarára. Szállj le: indulj előre az utasok után, ki a peronra. A későbbi verzióban az automatikus odavezetés ehhez a lépéshez kapcsolódva elvezet a kijárathoz; most az utasok hangja és lépései alapján haladj, vagy kérd a segítséget az F8 billentyűvel."
+		"hint1"			"A cél: kijutni a vonatból a peronra."
+		"hint2"			"Menj előre, amerre az utasok mennek; a vonat ajtaja a kocsi végén nyílik."
+		"hint3"			"Haladj előre a kocsiban, amíg ki nem érsz a peronra. Ha falba ütközöl, fordulj kissé, és próbáld újra. A peronon nyomd meg az F12-t."
+		"action"		"goto"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"trainstation01_csarnok"
+		"title"			"Menj át a pályaudvar csarnokán"
+		"instruction"	"A peronról a nagy csarnokba érsz, ahol Dr. Breen képernyős beszéde szól, és civilvédelmi katonák figyelnek. Menj át a csarnokon a forgókapuk felé, kövesd az utasokat. Harc itt még nincs, de a katonákat ne provokáld."
+		"hint1"			"A cél: a csarnok túloldalán lévő forgókapuk."
+		"hint2"			"Haladj előre a csarnokban; Breen hangja a képernyő felől szól, a kapuk azon túl vannak."
+		"hint3"			"Menj előre, amíg forgókapuhoz nem érsz. Ha elakadsz, az F7 megismétli a feladatot, az F8 egyre részletesebb segítséget ad. A kapunál nyomd meg az F12-t."
+		"action"		"goto"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"trainstation01_ellenorzes"
+		"title"			"Haladj az ellenőrzés felé"
+		"instruction"	"A forgókapuk után sorban állás és ellenőrzés következik: a civilvédelem egyesével engedi tovább az utasokat. Kövesd a sort, és ha egy katona megszólít vagy félrehív, menj vele: ez a történet része, nem büntetés."
+		"hint1"			"A cél: átjutni az ellenőrzésen."
+		"hint2"			"Állj a sorba az utasok mögé, és haladj velük együtt előre."
+		"hint3"			"Kövesd az utasokat a kapukon át. Ha egy katona félrehív egy szobába, menj be vele: ott egy ismerős vár rád. A következő pályaszakaszon Barney és később Alyx jelenetei következnek; azokat is külön jelzi majd a mod."
+		"action"		"follow"
+		"target_class"	"npc_citizen"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"trainstation01_kihallgatas"
+		"title"			"A kihallgatószoba"
+		"instruction"	"Egy civilvédelmi rendőr félrehív, és egy kihallgatószobába vezet. Ne ellenkezz: ez a történet része. A szobában kiderül, hogy a rendőr valójában Barney Calhoun, a régi ismerősöd Black Mesából, aki beépült a civilvédelembe. Várj, amíg beszél Dr. Kleinerrel a képernyőn."
+		"hint1"			"A cél: bemenni a kihallgatószobába, és végighallgatni Barneyt."
+		"hint2"			"Kövesd a rendőrt a folyosón, menj be az ajtón, és maradj a szobában."
+		"hint3"			"Menj be a szobába, és várj. Barney leveszi a maszkját, és Kleinerrel beszél a képernyőn. Amikor kinyit egy oldalsó ajtót, azon kell majd kimenned; akkor nyomd meg az F12-t."
+		"action"		"follow"
+		"target_class"	"npc_barney"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"trainstation01_raktar_ablak"
+		"title"			"Ki az ablakon a raktárból"
+		"instruction"	"Barney egy raktárhelyiségbe enged ki, mert katonák közelednek. A raktárban létra vezet egy párkányra, onnan egy láda segítségével tudsz kimászni az ablakon a sikátorba. Ez az első fizikai fejtörő: a ládát a használat billentyűvel vedd fel és tedd az ablak alá."
+		"hint1"			"A cél: kimászni az ablakon a sikátorba."
+		"hint2"			"Mássz fel a létrán a párkányra, tegyél egy ládát az ablak alá, és ugorj fel rá."
+		"hint3"			"Menj át az oldalsó ajtón, mássz fel a létrán. Vedd fel az egyik faládát a használat billentyűvel, vidd az ablak alá, és engedd el. Ugorj fel a ládára, majd az ablakpárkányra, és ereszkedj le a túloldalon lévő ládára. Fordulj jobbra, nyisd ki az ajtót, és menj át rajta: ott töltődik a következő pálya."
+		"action"		"puzzle"
+		"combat"		"0"
+	}
+}
