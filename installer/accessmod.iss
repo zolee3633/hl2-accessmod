@@ -302,8 +302,8 @@ begin
       'könyvtárakban. Az AccessMod mindhárom kampányhoz ezt a telepítést ' +
       'feltételezi.' + #13#10#13#10 +
       'Telepítés: Steam könyvtár, "Half-Life 2", Telepítés. Egyetlen ' +
-      'telepítés elég: a három kampány egy játékból választható.' +
-      #13#10#13#10 + 'A modot ettől még feltelepítheted most. Folytatod?';
+      'telepítés elég: a három kampány egy játékból választható.' + #13#10#13#10 +
+      'A modot ettől még feltelepítheted most. Folytatod?';
     if MsgBox(Msg, mbConfirmation, MB_YESNO) = IDNO then
     begin
       Result := False;
