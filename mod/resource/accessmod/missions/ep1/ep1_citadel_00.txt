@@ -1,0 +1,82 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_citadel_00 (Undue Alarm, kezdő szakasz - MINTA a 0. mérföldkőhöz)
+//
+// FONTOS: ezek a lépések a pálya ismert nyitójelenete alapján készültek,
+// koordináták és pontos entitásnevek nélkül. Az első felhasználói teszt
+// entitásnaplója (accessmod_dump_entities) alapján pontosítjuk őket:
+// akkor kerülnek be a target_pos / target_name értékek, és onnantól az
+// automatikus lépésváltás és a későbbi automatikus odavezetés is ezekre
+// a célpontokra támaszkodik. Addig a lépésváltás kézi: F12 /
+// accessmod_objective_next, visszafelé accessmod_objective_prev.
+//
+// Formátum: lásd az ugyanebben a mappában lévő README.md fájlt.
+
+"mission"
+{
+	"map"		"ep1_citadel_00"
+	"title"		"Undue Alarm - kezdő szakasz (minta)"
+
+	"step"
+	{
+		"id"			"citadel00_ebredes"
+		"title"			"Ébredés a romok alatt"
+		"instruction"	"Alyx és Dog kiásnak a romok alól. Egyelőre nem kell mozognod: hallgasd meg a jelenetet. Amikor Alyx szól, hogy kövesd, lépj tovább a következő feladatra az F12 billentyűvel."
+		"hint1"			"Ez egy bevezető jelenet, nincs teendőd."
+		"hint2"			"Várj, amíg Alyx és Dog kiszabadítanak, és Alyx elindul."
+		"hint3"			"Ne nyomj mozgásbillentyűt. A jelenet végén Alyx megkér, hogy kövesd. Akkor nyomd meg az F12-t a következő feladathoz."
+		"action"		"wait"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"citadel00_kovess_alyxot"
+		"title"			"Kövesd Alyxot"
+		"instruction"	"Indulj Alyx után, ki a romok közül. A későbbi verzióban az automatikus odavezetés ehhez a lépéshez kapcsolódva elvezet Alyxhoz; most a hangja és a lépései alapján kövesd, vagy kérd a következő segítségszintet az F8 billentyűvel."
+		"hint1"			"A cél: Alyx közelében maradni."
+		"hint2"			"Alyx hangja felé haladj; ha megáll és beszél, állj meg te is mellette."
+		"hint3"			"Menj előre Alyx után, amíg meg nem áll egy járműnél, és beszélni nem kezd. Ott nyomd meg az F12-t."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"citadel00_gravitacios_fegyver"
+		"title"			"Vedd fel a gravitációs fegyvert"
+		"instruction"	"Alyx jelzi, hogy a közelben van a gravitációs fegyver. Vedd fel: menj a közelébe, és használd a használati billentyűt, ha a játék kéri. Ezután az állapotbemondás (F6) fegyverként a gravitációs fegyvert fogja mondani."
+		"hint1"			"A cél: a gravitációs fegyver felvétele."
+		"hint2"			"A fegyver Alyx közelében, a földön vagy a jármű mellett van. Lassan fordulj körbe, és menj a hangjelzés, illetve Alyx utasítása felé."
+		"hint3"			"Állj a fegyver fölé vagy mellé, nézz rá, és nyomd meg a használati billentyűt (alapértelmezésben E). Ellenőrzés: F6, az állapotbemondásnak a gravitációs fegyvert kell mondania. Ezután F12."
+		"action"		"use"
+		"target_class"	"weapon_physcannon"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"citadel00_irany_citadella"
+		"title"			"Irány a Citadella"
+		"instruction"	"Alyxszal a Citadella felé indultok, hogy stabilizáljátok a reaktormagot. Kövesd Alyxot, és figyelj az utasításaira. Ebben a szakaszban még nincs harc, de a Citadellán belül később ellenségek is lesznek; a küldetésútmutató előre jelezni fogja."
+		"hint1"			"A cél: Alyxot követve eljutni a Citadella bejáratához."
+		"hint2"			"Maradj Alyx közelében; ha ajtóhoz vagy kapuhoz értek, ő nyitja ki, várj mellette."
+		"hint3"			"Kövesd Alyxot minden megállónál. Ha elakadsz, az F7 megismétli a feladatot, az F8 egyre részletesebb segítséget ad. A bejáratnál nyomd meg az F12-t."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"citadel00_minta_harcjelzes"
+		"title"			"Minta: harcjelzés (későbbi szakasz)"
+		"instruction"	"Ez a lépés csak a formátum mintája: így fog kinézni egy harci szakasz bemondása. Amikor ilyen lépéshez érsz, a mod előre figyelmeztet a harcra, és elmondja, milyen harcsegítség érhető el. A harcsegítség fokozata az accessmod_combat_assist beállítással kapcsolható: 0 csak bemondás, 1 célzás rásegítés, 2 teljes automatikus célzás, 3 automatikus tűzharc (a tüzeléshez az accessmod_combat_auto_fire kapcsoló is kell). Célpontot a T billentyűvel rögzíthetsz, Shift+T az előző célpont, U az elengedés, K a fokozatváltás."
+		"hint1"			"Harc következik. Ellenőrizd az életerődet az F6 billentyűvel."
+		"hint2"			"Ha nehéz a szakasz, kapcsold erősebbre a harcsegítséget a konzolban: accessmod_combat_assist 2 vagy 3."
+		"hint3"			"Erős segítséggel a mod célra rögzít és tüzel helyetted. Többszöri halál után a mod felajánlja az erősebb segítséget, de soha nem kapcsolja be magától."
+		"action"		"combat"
+		"combat"		"1"
+	}
+}
