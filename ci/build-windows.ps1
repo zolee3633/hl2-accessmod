@@ -131,11 +131,28 @@ Write-Host "MSBuild: $msbuild"
 
 foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
     Invoke-Step "MSBuild: $proj (Release, Win32)" {
-        $errLog = Join-Path $env:TEMP ("accessmod-msbuild-" + [System.IO.Path]::GetFileNameWithoutExtension($proj) + ".log")
-        & $msbuild "$SdkDir\src\$proj" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal "/flp:errorsonly;logfile=$errLog"
-        if ($LASTEXITCODE -ne 0 -and (Test-Path $errLog)) {
-            $errs = (Get-Content $errLog -TotalCount 60) -join "%0A"
-            Write-Host "::error title=MSBuild hibák ($proj)::$errs"
+        $logBase = Join-Path $env:TEMP ("accessmod-msbuild-" + [System.IO.Path]::GetFileNameWithoutExtension($proj))
+        $errLog = "$logBase-errors.log"
+        $fullLog = "$logBase-full.log"
+        & $msbuild "$SdkDir\src\$proj" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal "/flp:errorsonly;logfile=$errLog" "/flp1:logfile=$fullLog;verbosity=normal"
+        if ($LASTEXITCODE -ne 0) {
+            $lines = @()
+            if (Test-Path $errLog) { $lines += Get-Content $errLog -TotalCount 80 }
+            if ($lines.Count -eq 0 -and (Test-Path $fullLog)) {
+                $lines = @(Select-String -Path $fullLog -Pattern "error|Error|ERROR|fatal" |
+                    Select-Object -First 80 | ForEach-Object { $_.Line })
+            }
+            if ($lines.Count -eq 0 -and (Test-Path $fullLog)) {
+                $lines = @(Get-Content $fullLog -Tail 60)
+            }
+            if ($lines.Count -gt 0) {
+                $errs = ($lines -join "%0A") -replace "%", "%25" -replace "`r", ""
+                # A %0A sorelválasztókat visszaállítjuk a %-escape után:
+                $errs = $errs -replace "%250A", "%0A"
+                Write-Host "::error title=MSBuild hibák ($proj)::$errs"
+            } else {
+                Write-Host "::error title=MSBuild hibák ($proj)::Nincs naplófájl (errLog=$errLog fullLog=$fullLog)"
+            }
         }
     }
 }
