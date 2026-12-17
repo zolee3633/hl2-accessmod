@@ -35,7 +35,14 @@ trap {
     exit 1
 }
 $Root = (Resolve-Path "$PSScriptRoot\..").Path
-$SdkCommit = "20709ee115380dea9bdab5da70243262d25ae1dd"
+if (-not [System.IO.Path]::IsPathRooted($WorkDir)) {
+    $WorkDir = Join-Path $Root $WorkDir
+}
+$WorkDir = [System.IO.Path]::GetFullPath($WorkDir)
+# A singleplayer ág kell: a master a multiplayer/TF2 kód és alapból
+# win64 projekteket generál, miközben a Source SDK Base 2013
+# Singleplayer motor Win32 DLL-eket tölt be.
+$SdkCommit = "77567eb4bce8d7b6b7f73e929fcde3a331c0216e"
 $TolkCommit = "e5149f0cb6ef9b941673017e0e7b7c409e485fbe"
 $SdkDir = Join-Path $WorkDir "source-sdk-2013"
 $TolkDir = Join-Path $WorkDir "tolk"
@@ -93,8 +100,17 @@ Invoke-Step "Tolk commit rögzítése: $TolkCommit" {
 
 # --- 2. Patch és forrásmásolás ---------------------------------------------
 Invoke-Step "SDK patch alkalmazása" {
-    git -C $SdkDir apply --check "$Root\src\patches\0001-accessmod-hooks.patch"
-    if ($LASTEXITCODE -ne 0) { throw "SDK patch ellenőrzése sikertelen (exit $LASTEXITCODE)" }
+    $patchLog = Join-Path $env:TEMP "accessmod-sdk-patch.log"
+    cmd /c "git -C `"$SdkDir`" apply --check --verbose `"$Root\src\patches\0001-accessmod-hooks.patch`" > `"$patchLog`" 2>&1"
+    if (Test-Path $patchLog) { Get-Content $patchLog | Write-Host }
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path $patchLog) {
+            $lines = @(Get-Content $patchLog -Tail 80)
+            $errs = (($lines -join "%0A") -replace "%", "%25" -replace "`r", "") -replace "%250A", "%0A"
+            Write-Host "::error title=SDK patch hiba::$errs"
+        }
+        throw "SDK patch ellenőrzése sikertelen (exit $LASTEXITCODE)"
+    }
     git -C $SdkDir apply "$Root\src\patches\0001-accessmod-hooks.patch"
 }
 
@@ -117,7 +133,14 @@ Write-Host "AccessMod forrás bemásolva az SDK-ba."
 Invoke-Step "VPC: episodic projektek generálása" {
     Push-Location "$SdkDir\src"
     try {
-        & ".\devtools\bin\vpc.exe" /episodic /define:SOURCESDK +everything /mksln everything.sln
+        $vpcLog = Join-Path $env:TEMP "accessmod-vpc.log"
+        cmd /c ".\devtools\bin\vpc.exe /hl2 /episodic /define:SOURCESDK +game /mksln games.sln > `"$vpcLog`" 2>&1"
+        if (Test-Path $vpcLog) { Get-Content $vpcLog | Write-Host }
+        if ($LASTEXITCODE -ne 0 -and (Test-Path $vpcLog)) {
+            $lines = @(Get-Content $vpcLog -Tail 80)
+            $errs = (($lines -join "%0A") -replace "%", "%25" -replace "`r", "") -replace "%250A", "%0A"
+            Write-Host "::error title=VPC hiba::$errs"
+        }
     } finally { Pop-Location }
 }
 
@@ -144,7 +167,7 @@ foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_e
         $errLog = "$logBase-errors.log"
         $fullLog = "$logBase-full.log"
         $consoleLog = "$logBase-console.log"
-        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
+        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
         if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
