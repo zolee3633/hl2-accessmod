@@ -165,6 +165,18 @@ Invoke-Step "VPC: episodic projektek generálása" {
     } finally { Pop-Location }
 }
 
+# VS2022 kompatibilitás: régi kód figyelmeztetései ne legyenek hibák.
+# A /WX a generált projektben van, MSBuild property nem írja felül.
+Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
+    $text = Get-Content $_.FullName -Raw
+    $new = $text -replace '<TreatWarningAsError>true</TreatWarningAsError>', '<TreatWarningAsError>false</TreatWarningAsError>'
+    $new = $new -replace '/WX(?![-\w])', '/WX-'
+    if ($new -ne $text) {
+        Set-Content $_.FullName $new -NoNewline
+        Write-Host "WX kikapcsolva: $($_.FullName)"
+    }
+}
+
 $msbuild = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
 if (-not $msbuild) {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
