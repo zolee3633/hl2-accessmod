@@ -170,6 +170,14 @@ $memOverride = "$SdkDir\src\public\tier0\memoverride.cpp"
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ValveSoftware/source-sdk-2013/master/src/public/tier0/memoverride.cpp" -OutFile $memOverride
 Write-Host "memoverride.cpp master verzióra cserélve"
 
+# pointeroverride.asm custom build: a $(VC_ExecutablePath_x64_x86)
+# makró VS2022-ben üres; ml.exe a PATH-ból hívandó.
+Get-ChildItem "$SdkDir\src\vpc_scripts\*.vpc" | ForEach-Object {
+    (Get-Content $_.FullName -Raw) -replace '\$\(VC_ExecutablePath_x64_x86\)\\ml\.exe', 'ml.exe' |
+        Set-Content $_.FullName -NoNewline
+}
+Write-Host "pointeroverride ml.exe javítva"
+
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
     # A régi VPC a solution írásához VS2010-es registrykulcsot keres;
