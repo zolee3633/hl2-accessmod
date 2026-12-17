@@ -1,0 +1,61 @@
+"GameInfo"
+{
+	// Egy mod az egyesitett Steam-kiadashoz: a 20. evfordulós frissites
+	// ota egyetlen Half-Life 2 telepites (AppID 220) tartalmazza a
+	// Half-Life 2, az Episode One es az Episode Two kampanyt is, a
+	// fomenu jatekvalasztojabol indithatoan. Az AccessMod bemondott
+	// menüje ugyanezt a szerkezetet koveti (F2: jatekvalasztas).
+	"game"		"Half-Life 2 - AccessMod"
+	"title"		"Half-Life 2 AccessMod"
+	"type"		"singleplayer_only"
+	"developer"	"AccessMod projekt"
+	"developer_url"	""
+	"manual"	""
+
+	"FileSystem"
+	{
+		// A motor tovabbra is a Source SDK Base 2013 Singleplayer:
+		// a sajat client/server DLL csak igy toltodik be. Az egyesitett
+		// HL2 (AppID 220) onmagaban nem ad mod-DLL betoltesi feluletet.
+		"SteamAppId"		"243730"
+		"ToolsAppId"		"211"
+		// Az egyesitett Half-Life 2 (220) tartalma; a korabbi kulon
+		// Episode One (380) / Episode Two (420) AppID-k ma mar a 220-hoz
+		// tartoznak. Jatekfajlt a mod nem tartalmaz.
+		"AdditionalContentId"	"220"
+
+		"SearchPaths"
+		{
+			"game+mod+mod_write+default_write_path"		"|gameinfo_path|."
+			"gamebin"									"|gameinfo_path|bin"
+
+			// Mindharom kampany tartalma az SDK Base 2013 SP
+			// telepitesebol (hl2 + episodic + ep2 VPK-k es mappak).
+			// Sorrend: ep2 > episodic > hl2, ahogy az epizodikus
+			// projektek szoktak mountolni; igy mindharom kampany
+			// palyai (d1_/d2_/d3_, ep1_, ep2_) egy modbol elerhetok.
+			"game_lv"			"|all_source_engine_paths|hl2/hl2_lv.vpk"
+			"game+mod"			"|all_source_engine_paths|ep2/ep2_english.vpk"
+			"game+mod"			"|all_source_engine_paths|ep2/ep2_pak.vpk"
+			"game"				"|all_source_engine_paths|episodic/ep1_english.vpk"
+			"game"				"|all_source_engine_paths|episodic/ep1_pak.vpk"
+			"game"				"|all_source_engine_paths|hl2/hl2_english.vpk"
+			"game"				"|all_source_engine_paths|hl2/hl2_pak.vpk"
+
+			"game"				"|all_source_engine_paths|episodic"
+			"game"				"|all_source_engine_paths|ep2"
+			"game"				"|all_source_engine_paths|hl2"
+			"platform"			"|all_source_engine_paths|platform/platform_misc.vpk"
+
+			// KISERLETI, alapbol kikapcsolva: az egyesitett HL2
+			// telepites friss (20. evfordulós) tartalmanak mountolasa
+			// kozvetlenul a Half-Life 2 mappabol. Az SDK Base tartalma
+			// regebbi allapot; hogy az uj palyak/assetek kompatibilisek-e
+			// a 2013-as motorral, csak jatekteszttel derul ki (PLAN.md).
+			// Ha a teszt hianyo asseteket mutat, ezeket kell elesiteni:
+			// "game"	"|all_source_engine_paths|../Half-Life 2/ep2/ep2_pak.vpk"
+			// "game"	"|all_source_engine_paths|../Half-Life 2/episodic/ep1_pak.vpk"
+			// "game"	"|all_source_engine_paths|../Half-Life 2/hl2/hl2_pak.vpk"
+		}
+	}
+}
