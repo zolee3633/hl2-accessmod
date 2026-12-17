@@ -1,0 +1,233 @@
+# Half-Life 2 AccessMod (HL2 + Episode One + Episode Two) - Windows build (helyi és CI közös szkript)
+#
+# Mit csinál:
+#   1. Letölti a rögzített Source SDK 2013 és Tolk commitot (ha még nincs meg).
+#   2. Alkalmazza a src/patches módosításait, bemásolja az AccessMod forrást.
+#   3. VPC-vel episodic projekteket generál, MSBuilddel Release/Win32 fordít.
+#   4. Forrásból fordítja a Tolk x86 DLL-t (JNI nélkül), másolja a kliens
+#      DLL-eket és a licencszövegeket a mod/bin mappába.
+#   5. Hordozható zipet készít (tools/package.py), és ha van Inno Setup,
+#      akadálymentes telepítőt is fordít (installer/accessmod.iss).
+#
+# Előfeltétel helyi futtatáshoz: Visual Studio 2022 (MSVC v143 x86/x64
+# build tools, Windows 10/11 SDK), Git, Python 3. A GitHub Actions
+# workflow (.github/workflows/build.yml) ugyanezt futtatja windows-latesten.
+#
+# FIGYELEM: ez a szkript a fejlesztői környezetben (Linux, GitHub-hozzáférés
+# nélkül) nem futott le; első CI-futáskor a napló alapján javítandó, ha kell.
+
+param(
+    [string]$Version = "0.8.0",
+    [string]$WorkDir = "$PSScriptRoot\..\build-work"
+)
+
+$ErrorActionPreference = "Stop"
+$Root = (Resolve-Path "$PSScriptRoot\..").Path
+$SdkCommit = "20709ee115380dea9bdab5da70243262d25ae1dd"
+$TolkCommit = "e5149f0cb6ef9b941673017e0e7b7c409e485fbe"
+$SdkDir = Join-Path $WorkDir "source-sdk-2013"
+$TolkDir = Join-Path $WorkDir "tolk"
+
+function Invoke-Step($Name, [scriptblock]$Body) {
+    Write-Host "`n=== $Name ===" -ForegroundColor Cyan
+    $global:LASTEXITCODE = 0
+    & $Body
+    if ($LASTEXITCODE -ne 0) { throw "$Name sikertelen (exit $LASTEXITCODE)" }
+}
+
+# Verziókonzisztencia: a csomag/telepítő verziója nem térhet el a kódba
+# fordított ACCESSMOD_VERSION-tól (a mod ezt mondja be induláskor).
+$versionHeader = Get-Content "$Root\src\accessmod\shared\version.h" -Raw
+if ($versionHeader -match '#define\s+ACCESSMOD_VERSION\s+"([^"]+)"') {
+    if ($Matches[1] -ne $Version) {
+        throw "Verzióeltérés: a build $Version, de a kód ACCESSMOD_VERSION értéke $($Matches[1])."
+    }
+} else {
+    throw "Nem található ACCESSMOD_VERSION a src\accessmod\shared\version.h fájlban."
+}
+
+New-Item -ItemType Directory -Force $WorkDir | Out-Null
+
+# --- 1. SDK és Tolk letöltése rögzített commitra ---------------------------
+if (-not (Test-Path "$SdkDir\.git")) {
+    Invoke-Step "Source SDK 2013 klónozás" {
+        git clone https://github.com/ValveSoftware/source-sdk-2013 $SdkDir
+    }
+}
+Invoke-Step "SDK commit rögzítése: $SdkCommit" {
+    git -C $SdkDir fetch --quiet origin
+    if ($LASTEXITCODE -ne 0) { throw "SDK fetch sikertelen (exit $LASTEXITCODE)" }
+    # Előbb visszaállítjuk a tiszta fát (előző futás patch-e/forrásmásolata),
+    # csak utána váltunk commitot: fordított sorrendben a checkout a helyi
+    # módosítások miatt elakadhatna.
+    git -C $SdkDir checkout --quiet -- .
+    if ($LASTEXITCODE -ne 0) { throw "SDK fa visszaállítása sikertelen (exit $LASTEXITCODE)" }
+    git -C $SdkDir clean -fdq src/game/client/accessmod src/game/server/accessmod `
+        src/game/client/shared src/game/server/shared
+    if ($LASTEXITCODE -ne 0) { throw "SDK takarítás sikertelen (exit $LASTEXITCODE)" }
+    git -C $SdkDir checkout --quiet $SdkCommit
+}
+
+if (-not (Test-Path "$TolkDir\.git")) {
+    Invoke-Step "Tolk klónozás" { git clone https://github.com/dkager/tolk $TolkDir }
+}
+Invoke-Step "Tolk commit rögzítése: $TolkCommit" {
+    git -C $TolkDir fetch --quiet origin
+    if ($LASTEXITCODE -ne 0) { throw "Tolk fetch sikertelen (exit $LASTEXITCODE)" }
+    git -C $TolkDir checkout --quiet -- .
+    if ($LASTEXITCODE -ne 0) { throw "Tolk fa visszaállítása sikertelen (exit $LASTEXITCODE)" }
+    git -C $TolkDir checkout --quiet $TolkCommit
+}
+
+# --- 2. Patch és forrásmásolás ---------------------------------------------
+Invoke-Step "SDK patch alkalmazása" {
+    git -C $SdkDir apply --check "$Root\src\patches\0001-accessmod-hooks.patch"
+    if ($LASTEXITCODE -ne 0) { throw "SDK patch ellenőrzése sikertelen (exit $LASTEXITCODE)" }
+    git -C $SdkDir apply "$Root\src\patches\0001-accessmod-hooks.patch"
+}
+
+# Az include-ok (../shared/...) miatt a shared fejlécek mindkét oldalra kerülnek:
+#   game/client/accessmod/*.cpp -> ../shared = game/client/shared
+#   game/server/accessmod/*.cpp -> ../shared = game/server/shared
+$copyMap = @(
+    @{ From = "$Root\src\accessmod\client"; To = "$SdkDir\src\game\client\accessmod" },
+    @{ From = "$Root\src\accessmod\server"; To = "$SdkDir\src\game\server\accessmod" },
+    @{ From = "$Root\src\accessmod\shared"; To = "$SdkDir\src\game\client\shared" },
+    @{ From = "$Root\src\accessmod\shared"; To = "$SdkDir\src\game\server\shared" }
+)
+foreach ($m in $copyMap) {
+    New-Item -ItemType Directory -Force $m.To | Out-Null
+    Copy-Item "$($m.From)\*" $m.To -Force
+}
+Write-Host "AccessMod forrás bemásolva az SDK-ba."
+
+# --- 3. VPC projektgenerálás + MSBuild --------------------------------------
+Invoke-Step "VPC: episodic projektek generálása" {
+    Push-Location "$SdkDir\src"
+    try {
+        & ".\devtools\bin\vpc.exe" /episodic /define:SOURCESDK +everything /mksln everything.sln
+    } finally { Pop-Location }
+}
+
+$msbuild = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
+if (-not $msbuild) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vsPath = & $vswhere -latest -property installationPath
+    $msbuild = Join-Path $vsPath "MSBuild\Current\Bin\MSBuild.exe"
+}
+Write-Host "MSBuild: $msbuild"
+
+foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
+    Invoke-Step "MSBuild: $proj (Release, Win32)" {
+        & $msbuild "$SdkDir\src\$proj" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal
+    }
+}
+
+$binDir = "$Root\mod\bin"
+New-Item -ItemType Directory -Force $binDir | Out-Null
+foreach ($dll in @("client.dll", "server.dll")) {
+    # A VPC kimenete: game\mod_episodic\bin (GAMENAME=mod_episodic,
+    # SOURCESDK define-nal). Ezt preferáljuk; a keresés csak tartalék,
+    # hogy ne egy régi, másik projektből származó DLL kerüljön a csomagba.
+    $expected = "$SdkDir\game\mod_episodic\bin\$dll"
+    if (Test-Path $expected) {
+        Copy-Item $expected "$binDir\$dll" -Force
+        Write-Host "$dll <= $expected"
+        continue
+    }
+    $found = Get-ChildItem $SdkDir -Recurse -Filter $dll -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match "mod_episodic|Release" } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $found) { throw "Nem található a fordított $dll az SDK mappában." }
+    Copy-Item $found.FullName "$binDir\$dll" -Force
+    Write-Warning "$dll a várt hely ($expected) helyett innen került elő: $($found.FullName)"
+}
+
+# --- 4. Tolk x86 fordítása forrásból (JNI nélkül) ---------------------------
+# A Tolk eredeti Makefile-ja JNI-t is fordít (Java fejlécek kellenének).
+# Mi csak a natív DLL-t építjük: ugyanazok a források, TolkJNI.cpp nélkül,
+# _WITH_JNI define nélkül. A DLL-t külön fájlként, licencszövegekkel
+# szállítjuk (LGPLv3), a forrás elérhetőségét a README rögzíti.
+$vcvars = $null
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (Test-Path $vswhere) {
+    $vsPath = & $vswhere -latest -property installationPath
+    $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars32.bat"
+}
+Invoke-Step "Tolk.dll fordítása (x86, JNI nélkül)" {
+    Push-Location "$TolkDir\src"
+    try {
+        $sources = "Tolk.cpp ScreenReaderDriverJAWS.cpp ScreenReaderDriverNVDA.cpp " +
+            "ScreenReaderDriverSA.cpp ScreenReaderDriverSNova.cpp ScreenReaderDriverWE.cpp " +
+            "ScreenReaderDriverZT.cpp ScreenReaderDriverSAPI.cpp fsapi.c wineyes.c zt.c"
+        # /link /MACHINE:X86: ha véletlenül x64 cl futna, a linkelés
+        # hibázik, nem készül csendben rossz architektúrájú Tolk.dll.
+        $cl = "cl /nologo /O2 /EHsc /LD /W3 /D_EXPORTING /DUNICODE /D_UNICODE " +
+              "/Fe:`"$binDir\Tolk.dll`" $sources User32.lib Ole32.lib OleAut32.lib " +
+              "/link /MACHINE:X86"
+        if ($vcvars -and (Test-Path $vcvars)) {
+            cmd /c "`"$vcvars`" >nul && $cl"
+        } else {
+            cmd /c $cl
+        }
+    } finally { Pop-Location }
+}
+foreach ($dll in @("nvdaControllerClient32.dll", "SAAPI32.dll", "dolapi32.dll")) {
+    Copy-Item "$TolkDir\libs\x86\$dll" "$binDir\$dll" -Force
+}
+Copy-Item "$TolkDir\LICENSE.txt" "$binDir\LICENSE-Tolk.txt" -Force
+Copy-Item "$TolkDir\LICENSE-NVDA.txt" "$binDir\LICENSE-NVDA.txt" -Force
+Write-Host "Tolk DLL-ek és licencek a mod/bin mappában."
+
+# --- 5. Csomagolás: hordozható zip + telepítő -------------------------------
+Invoke-Step "Hordozható zip csomagolása" {
+    python "$Root\tools\package.py" --version $Version --require-binaries
+}
+
+# A telepítő a kicsomagolt modmappából dolgozik:
+$stage = "$Root\dist\package\hl2_accessmod"
+if (Test-Path "$Root\dist\package") { Remove-Item "$Root\dist\package" -Recurse -Force }
+New-Item -ItemType Directory -Force $stage | Out-Null
+Copy-Item "$Root\mod\*" $stage -Recurse -Force
+Remove-Item "$stage\bin\README.txt" -ErrorAction SilentlyContinue
+# Felhasználói adatok nem kerülhetnek a telepítőbe (frissítéskor a
+# telepítő megőrzi őket, lásd installer/accessmod.iss):
+foreach ($userFile in @("cfg\accessmod_keys.cfg", "cfg\config.cfg",
+        "cfg\accessmod_latest_version.txt")) {
+    Remove-Item "$stage\$userFile" -ErrorAction SilentlyContinue
+}
+foreach ($userDir in @("save", "backup")) {
+    Remove-Item "$stage\$userDir" -Recurse -Force -ErrorAction SilentlyContinue
+}
+Get-ChildItem $stage -Recurse -Filter "*.log" -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+# A telepített verzió fájlja a build verziószámával:
+@"
+# Half-Life 2 AccessMod - telepitett verzio.
+# A telepito frissiteskor ebbol olvassa ki a korabbi verzioszamot.
+# Ne szerkeszd kezzel.
+version=$Version
+"@ | Set-Content "$stage\accessmod_version.txt" -Encoding ASCII
+Copy-Item "$Root\README.md" "$Root\dist\package\README.md" -Force
+
+$iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+if (-not $iscc) {
+    foreach ($candidate in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                             "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+        if (Test-Path $candidate) { $iscc = $candidate; break }
+    }
+}
+if ($iscc) {
+    Invoke-Step "Inno Setup telepítő fordítása" {
+        & $iscc "/DMyAppVersion=$Version" "$Root\installer\accessmod.iss"
+    }
+} elseif ($env:GITHUB_ACTIONS -eq "true") {
+    # CI-ben a telepítő kötelező eredmény: csendes kihagyás helyett hiba,
+    # hogy ne csak zip készüljön artifactként.
+    throw "Inno Setup (ISCC.exe) nem található a CI környezetben: telepítő nem készült."
+} else {
+    Write-Warning "Inno Setup (ISCC.exe) nem található: telepítő nem készült, csak a hordozható zip."
+}
+
+Write-Host "`nBuild kész. Eredmények: $Root\dist" -ForegroundColor Green
+Get-ChildItem "$Root\dist" -File | ForEach-Object { Write-Host " - $($_.Name) ($($_.Length) bájt)" }
