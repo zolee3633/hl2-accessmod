@@ -179,6 +179,7 @@ Invoke-Step "VPC: episodic projektek generálása" {
 Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     $text = Get-Content $_.FullName -Raw
     $new = $text -replace '<TreatWarningAsError>true</TreatWarningAsError>', '<TreatWarningAsError>false</TreatWarningAsError>'
+    $new = $new -replace '<ConformanceMode>true</ConformanceMode>', '<ConformanceMode>false</ConformanceMode>'
     $new = $new -replace '/WX(?![-\w])', '/WX-'
     # Régi kód: C++14 szabvány (újabb szinten C2282 stb. hibák jönnek).
     if ($new -match '<LanguageStandard>') {
