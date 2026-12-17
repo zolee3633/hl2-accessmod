@@ -166,6 +166,11 @@ if (Test-Path $toolsetsVpc) {
     (Get-Content $toolsetsVpc -Raw) -replace '(\$Conditional\s+VS2022\s+)"[^"]*"', '$1"1"' |
         Set-Content $toolsetsVpc -NoNewline
     Write-Host "VS2022 engedélyezve: $toolsetsVpc"
+} else {
+    Write-Host "::warning title=Toolsets fájl hiányzik::$toolsetsVpc nem található"
+    $vpcScripts = Get-ChildItem "$SdkDir\src\vpc_scripts" -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.Name }
+    Write-Host "vpc_scripts tartalma: $($vpcScripts -join ', ')"
 }
 
 Invoke-Step "VPC: episodic projektek generálása" {
@@ -224,6 +229,14 @@ if (-not (Test-Path "$SdkDir\src\game\client\client_episodic.vcxproj")) {
     Write-Host "::error title=Projektfájl hiányzik::client_episodic.vcxproj nem található. Generált projektek:%0A$diag"
     throw "client_episodic.vcxproj nem található a VPC generálás után."
 }
+
+$clientProjText = Get-Content "$SdkDir\src\game\client\client_episodic.vcxproj" -Raw
+$optLines = @($clientProjText -split "`n" |
+    Where-Object { $_ -match 'AdditionalOptions|LanguageStandard|ConformanceMode|PlatformToolset|ExceptionHandling|RuntimeLibrary' } |
+    ForEach-Object { $_.Trim() } | Select-Object -Unique -First 20)
+$optDiag = ($optLines -join "%0A") -replace "%", "%25" -replace "`r", ""
+$optDiag = $optDiag -replace "%250A", "%0A"
+Write-Host "::warning title=Kliensprojekt kapcsolók::$optDiag"
 
 foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
     Invoke-Step "MSBuild: $proj (Release, Win32)" {
