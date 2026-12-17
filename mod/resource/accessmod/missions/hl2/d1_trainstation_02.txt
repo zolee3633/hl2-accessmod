@@ -1,0 +1,70 @@
+// Half-Life 2 - AccessMod küldetéslépések
+// Pálya: d1_trainstation_02 (Point Insertion - a pályaudvaron kívül)
+//
+// A lépések a pálya ismert menete alapján készültek, saját magyar
+// megfogalmazásban, koordináták és pontos entitásnevek nélkül.
+// Játékbeli igazolásra vár: az első felhasználói teszt
+// entitásnaplója (accessmod_dump_entities) alapján kerülnek be a
+// target_pos / target_name értékek, és onnantól az automatikus
+// lépésváltás és az automatikus odavezetés is ezekre támaszkodik.
+// Addig a lépésváltás kézi: F12 előre, accessmod_objective_prev
+// vissza. A jeleneteket a jelenetadatbázis jelzi külön
+// (scenes/hl2/d1_trainstation_02.txt), J billentyűvel ismételhetők.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"mission"
+{
+	"map"		"d1_trainstation_02"
+	"title"		"Point Insertion - a pályaudvaron kívül"
+
+	"step"
+	{
+		"id"		"trainstation02_doboz"
+		"title"		"A dobozos rendőr"
+		"instruction"		"A lépcsőn felérve egy folyosón civilvédelmi rendőr állja el az utadat. Ledob egy üres üdítős dobozt a földre, és megparancsolja, hogy vedd fel és dobd a kukába. Ez a játék első választása: engedelmeskedhetsz, vagy hozzávághatod a dobozt. Ha engedelmeskedsz, békén továbbenged; ha hozzávágod, megüt és üldözni kezd, de el tudsz futni előle."
+		"hint1"		"A cél: átjutni a rendőr mellett a folyosón."
+		"hint2"		"Vedd fel a dobozt a használat billentyűvel, vidd a kukához, és engedd el fölötte. A rendőr ezután félreáll."
+		"hint3"		"Menj a dobozhoz, nyomd meg a használat billentyűt, fordulj a kuka felé, és engedd el a dobozt a kuka fölött. Ha inkább dacos akarsz lenni, dobd a rendőrhöz, és fuss tovább balra a nagy ajtó felé."
+		"action"		"use"
+		"target_class"		"npc_metropolice"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation02_ter"
+		"title"		"Ki a térre"
+		"instruction"		"A folyosó végén nagy kétszárnyú ajtó vezet ki a pályaudvar előtti térre. Odakint City 17 utcája fogad: katonák, kamerák, a távolban a Fellegvár. A tér túloldala le van zárva, ezért jobbra kell menned az utca mentén."
+		"hint1"		"A cél: kijutni a térre, és jobbra indulni az utcán."
+		"hint2"		"Nyisd ki a kétszárnyú ajtót a használat billentyűvel, menj ki, és fordulj jobbra."
+		"hint3"		"Haladj át a nagy ajtón, majd az utcán jobbra tarts, amíg jobb kéz felől egy sikátor nyílásához nem érsz. Ott nyomd meg az F12-t."
+		"action"		"goto"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation02_sikátor"
+		"title"		"A sikátor és a kerítés"
+		"instruction"		"Az utca jobb oldalán sikátor nyílik, a végét drótkerítés zárja el. A kerítésen csak felül tudsz átjutni: egy zöld konténerre felugorva eléred a tűzlétrát, azon felmászol, és a túloldalon leereszkedsz."
+		"hint1"		"A cél: átjutni a sikátor végi kerítésen."
+		"hint2"		"Ugorj fel a zöld konténerre, mássz fel a létrán, és ereszkedj le a túloldalon."
+		"hint3"		"Menj be a sikátorba, ugorj a konténer tetejére, fordulj a létra felé és mássz fel. Fent haladj át a fémjárdán, és ereszkedj le a másik oldalon. Ha leestél, próbáld újra: sérülést nem okoz."
+		"action"		"puzzle"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation02_jatszoter"
+		"title"		"A játszótér és a kapualj"
+		"instruction"		"A kerítés túloldalán elhagyatott játszótér van, csúszdával és hintával. A játszótér után egy kapualj vezet egy lakóház felé: ez a menekülési útvonal következő szakasza."
+		"hint1"		"A cél: átmenni a játszótéren a kapualjhoz."
+		"hint2"		"Fordulj jobbra a sikátor végén, menj át a játszótéren, a csúszda után keresd a kapualjat."
+		"hint3"		"Haladj előre a játszótéren, majd a kapualjon át a folyosóra. A pálya itt töltődik tovább a lakóházba; ott nyomd meg az F12-t."
+		"action"		"goto"
+		"combat"		"0"
+	}
+
+}
