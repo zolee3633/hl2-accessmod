@@ -160,6 +160,14 @@ if ($env:GITHUB_ACTIONS -eq "true") {
         if ($LASTEXITCODE -ne 0) { throw "VPC registry-javítás sikertelen: $key" }
     }
 }
+# VS2022 engedélyezése a VPC-ben (Mapbase CI alapján).
+$toolsetsVpc = "$SdkDir\src\vpc_scripts\newer_vs_toolsets.vpc"
+if (Test-Path $toolsetsVpc) {
+    (Get-Content $toolsetsVpc -Raw) -replace '(\$Conditional\s+VS2022\s+)"[^"]*"', '$1"1"' |
+        Set-Content $toolsetsVpc -NoNewline
+    Write-Host "VS2022 engedélyezve: $toolsetsVpc"
+}
+
 Invoke-Step "VPC: episodic projektek generálása" {
     Push-Location "$SdkDir\src"
     try {
