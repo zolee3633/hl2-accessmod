@@ -96,10 +96,9 @@ diff --git a/src/game/server/sceneentity.cpp b/src/game/server/sceneentity.cpp
 index f5c037e..1ef8ebc 100644
 --- a/src/game/server/sceneentity.cpp
 +++ b/src/game/server/sceneentity.cpp
-@@ -34,6 +34,7 @@
+@@ -34,5 +34,6 @@
  #include "scripted.h"
  #include "env_debughistory.h"
- #include "team.h"
 +#include "accessmod/accessmod_server.h" // AccessMod: jelenetesemenyek a kliensnek
  
  #ifdef HL2_EPISODIC
