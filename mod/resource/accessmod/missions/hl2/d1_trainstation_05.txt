@@ -1,0 +1,71 @@
+// Half-Life 2 - AccessMod küldetéslépések
+// Pálya: d1_trainstation_05 (A Red Letter Day - Dr. Kleiner laborja)
+//
+// A lépések a pálya ismert menete alapján készültek, saját magyar
+// megfogalmazásban, koordináták és pontos entitásnevek nélkül.
+// Játékbeli igazolásra vár: az első felhasználói teszt
+// entitásnaplója (accessmod_dump_entities) alapján kerülnek be a
+// target_pos / target_name értékek, és onnantól az automatikus
+// lépésváltás és az automatikus odavezetés is ezekre támaszkodik.
+// Addig a lépésváltás kézi: F12 előre, accessmod_objective_prev
+// vissza. A jeleneteket a jelenetadatbázis jelzi külön
+// (scenes/hl2/d1_trainstation_05.txt), J billentyűvel ismételhetők.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"mission"
+{
+	"map"		"d1_trainstation_05"
+	"title"		"A Red Letter Day - Dr. Kleiner laborja"
+
+	"step"
+	{
+		"id"		"trainstation05_kovess_alyxot"
+		"title"		"Kövesd Alyxot a laborba"
+		"instruction"		"Alyx egy titkos ajtóhoz vezet, amely egy üdítőautomata mögé rejtett átjárón át Dr. Kleiner laborjába nyílik. Kövesd őt, és menj be a laborba."
+		"hint1"		"A cél: bejutni Kleiner laborjába Alyxszal."
+		"hint2"		"Kövesd Alyxot, amíg ki nem nyitja a titkos ajtót, és menj át rajta."
+		"hint3"		"Maradj Alyx mögött a folyosón és a liftnél. Amikor az automata félrecsúszik, menj be a laborba, és várj, amíg Barney is megérkezik."
+		"action"		"follow"
+		"target_class"		"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation05_hev"
+		"title"		"Vedd fel a HEV ruhát"
+		"instruction"		"A laborban Dr. Kleiner és Barney fogad. Barney kinyit egy tárolót, amelyben a HEV védőruhád vár: ez ad páncélt, zseblámpát és a ruhád hangjelzéseit. A tároló melletti panel használatával nyithatod ki, majd lépj be a ruháért."
+		"hint1"		"A cél: felvenni a HEV ruhát."
+		"hint2"		"Menj a tárolóhoz, használd a mellette lévő panelt, és lépj be a ruháért."
+		"hint3"		"Amikor Barney kinyitja a tárolószobát, menj be, nyomd meg a használat billentyűt a panelen, majd sétálj bele a ruhába. A ruha bemondja az állapotát; ezután az életerő és a páncél a H billentyűvel bármikor lekérdezhető."
+		"action"		"use"
+		"target_class"		"item_suit"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation05_teleport_elokeszites"
+		"title"		"A teleport előkészítése"
+		"instruction"		"Kleiner és Alyx egy teleportgépet készít elő, amely Alyxot az apja laborjába küldi, utána pedig téged is. A gép egyik kábele kilazul: neked kell visszadugnod a fali aljzatba, majd a piros kapcsolót is neked kell megnyomnod, amikor a védőüveg felemelkedik."
+		"hint1"		"A cél: segíteni a teleport beindításában."
+		"hint2"		"Amikor egy kábel kipattan a falból, vedd fel és dugd vissza az aljzatba."
+		"hint3"		"Állj a három kábel közelébe. Amikor az egyik kipattan, vedd fel a használat billentyűvel, vidd az aljzathoz, és nyomd a helyére. Ezután a kábel melletti piros kapcsolót nyomd meg, amikor az üvegburkolat felemelkedik."
+		"action"		"use"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation05_teleport"
+		"title"		"Át a teleporton"
+		"instruction"		"Alyx sikeresen átjut a teleporton. Most rajtad a sor: lépj be a teleportplatformra, és várj. A gép azonban meghibásodik, és nem oda érkezel, ahová tervezték: ez a történet következő fordulata."
+		"hint1"		"A cél: belépni a teleportba."
+		"hint2"		"Amikor a platform korlátai felemelkednek, sétálj be a teleport közepére, és várj."
+		"hint3"		"Menj be a platformra, állj nyugodtan, és hallgasd végig a jelenetet. A teleport félresikerül: egy járdán találod magad a laboron kívül. Onnan leugorva folytatódik az út."
+		"action"		"wait"
+		"combat"		"0"
+	}
+
+}
