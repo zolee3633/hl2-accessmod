@@ -1,0 +1,60 @@
+// Half-Life 2 - AccessMod jelenetleírások
+// Pálya: d1_trainstation_01 (Point Insertion - a játék eleje, MINTA)
+//
+// A történet elején kezdünk: ez az első annotált pálya. A leírások a
+// pálya ismert nyitójelenetei alapján készültek, saját magyar
+// összefoglalással (nem a játék feliratszövegével). Az illesztés
+// egyelőre részleges (match_scene_contains): a pontos entitásneveket és
+// koreografiafájlokat az első játékbeli teszt naplója
+// (accessmod_client.log / accessmod_server.log jeleneteseményei és az
+// accessmod_dump_entities) alapján rögzítjük. Játékbeli igazolásra vár.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"scenes"
+{
+	"map"		"d1_trainstation_01"
+	"title"		"Point Insertion - nyitójelenetek (minta)"
+
+	"scene"
+	{
+		"id"			"trainstation01_gman_intro"
+		"title"			"G-Man bevezetője"
+		"description"	"Sötétségből G-Man arca tűnik elő, és közvetlenül hozzád, Gordon Freemanhez beszél. Ez a játék nyitójelenete: nincs irányításod, csak hallgatod."
+		"speakers"		"G-Man"
+		"dialogue"		"G-Man felébreszt: elmondja, hogy ideje munkába állnod, és hogy a megfelelő ember a rossz helyen minden különbséget jelentheti. Végül egy vonaton találod magad, City 17 felé tartva."
+		"player_action"	"Nem kell mozognod és nem is tudsz: hallgasd végig a jelenetet."
+		"after"			"A vonat megérkezik City 17 pályaudvarára. Szállj le a vonatról, és kövesd a többi utast a csarnok felé."
+		"duration_hint"	"kb. fél percig"
+		"match_scene_contains"	"gman"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"trainstation01_breen_broadcast"
+		"title"			"Dr. Breen üdvözlő beszéde"
+		"description"	"A pályaudvar csarnokában egy nagy képernyőn Dr. Breen, City 17 vezetője beszél az érkezőkhöz. Civilvédelmi katonák és kamerák figyelnek mindenkit."
+		"speakers"		"Dr. Breen a képernyőről"
+		"dialogue"		"Breen üdvözöl City 17-ben, és arról beszél, hogy a város biztonságos, és mindenki megtalálja itt a helyét a Combine uralma alatt."
+		"player_action"	"Haladhatsz közben: indulj a csarnokon át a forgókapuk felé, a beszéd a háttérben folytatódik."
+		"after"			"Menj át a csarnokon a forgókapukhoz, és kövesd az utasokat az ellenőrzés felé."
+		"duration_hint"	"kb. egy percig, ismétlődve"
+		"match_scene_contains"	"breen"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"trainstation01_barney"
+		"title"			"Barney Calhoun"
+		"description"	"A kihallgatószobában a rendőr leveszi a maszkját: Barney Calhoun az, a régi őr Black Mesából, aki beépült a civilvédelembe. Képernyőn Dr. Kleinert is felhívja."
+		"speakers"		"Barney Calhoun és Dr. Kleiner a képernyőről"
+		"dialogue"	"Barney elmondja, hogy az ellenállásnak dolgozik, és Kleinerrel megbeszélik, hogy Alyxszal kell találkoznod, aki a laborba vezet. Kopogás hallatszik: katonák jönnek, ezért Barney a raktáron át menekít ki."
+		"player_action"	"Maradj a szobában, és hallgasd végig a beszélgetést."
+		"after"			"Menj ki az oldalsó ajtón a raktárba, mássz fel a létrán, és egy láda segítségével mássz ki az ablakon."
+		"duration_hint"	"kb. két percig"
+		"match_scene_contains"	"barney"
+		"major"			"1"
+	}
+}
