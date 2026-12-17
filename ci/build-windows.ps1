@@ -186,6 +186,12 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     } else {
         $new = $new -replace '</ClCompile>', '<LanguageStandard>stdcpp14</LanguageStandard></ClCompile>'
     }
+    # Destruktor kivételspecifikáció (C2282) régi kódnál.
+    if ($new -match '<AdditionalOptions>') {
+        $new = $new -replace '<AdditionalOptions>', '<AdditionalOptions>/Zc:implicitNoexcept- '
+    } else {
+        $new = $new -replace '</ClCompile>', '<AdditionalOptions>/Zc:implicitNoexcept-</AdditionalOptions></ClCompile>'
+    }
     if ($new -ne $text) {
         Set-Content $_.FullName $new -NoNewline
         Write-Host "WX kikapcsolva: $($_.FullName)"
