@@ -13,7 +13,9 @@
 ;     futnak, az egyesített HL2 önmagában nem tölt be mod-DLL-t.
 ;     Hiány esetén magyarul figyelmeztet és útmutatást ad,
 ;   - a modot a steamapps\sourcemods\hl2_accessmod mappába másolja,
-;   - asztali és Start menü parancsikont hoz létre,
+;   - asztali és Start menü parancsikont hoz létre (a -game paraméter
+;     a mod mappa teljes útvonala idézőjelekkel, mert a motor a relatív
+;     nevet a SDK Base mappájában keresné, nem a sourcemods alatt),
 ;   - eltávolítót ad (a naplók és mentések megmaradnak, lásd README).
 ;
 ; Frissítéskor (korábbi telepítés észlelésekor):
@@ -33,10 +35,10 @@
 ;
 ; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
 ; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
-;   ISCC.exe /DMyAppVersion=0.8.0 installer\accessmod.iss
+;   ISCC.exe /DMyAppVersion=0.8.1 installer\accessmod.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.8.0"
+  #define MyAppVersion "0.8.1"
 #endif
 #define MyAppName "Half-Life 2 - AccessMod"
 #define MyAppPublisher "AccessMod projekt"
@@ -79,12 +81,12 @@ Source: "..\dist\package\{#ModDirName}\cfg\accessmod.cfg"; DestDir: "{app}\cfg";
 Source: "..\dist\package\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autodesktop}\Half-Life 2 AccessMod"; Filename: "{code:GetSdkBaseExe}"; Parameters: "-game {#ModDirName}"; WorkingDir: "{code:GetSdkBaseDir}"; Tasks: desktopicon; Comment: "Half-Life 2 AccessMod indítása (HL2, Episode One és Episode Two egy modban)"
-Name: "{autoprograms}\Half-Life 2 AccessMod"; Filename: "{code:GetSdkBaseExe}"; Parameters: "-game {#ModDirName}"; WorkingDir: "{code:GetSdkBaseDir}"; Tasks: startmenuicon; Comment: "Half-Life 2 AccessMod indítása (HL2, Episode One és Episode Two egy modban)"
+Name: "{autodesktop}\Half-Life 2 AccessMod"; Filename: "{code:GetSdkBaseExe}"; Parameters: "-game ""{app}"""; WorkingDir: "{code:GetSdkBaseDir}"; Tasks: desktopicon; Comment: "Half-Life 2 AccessMod indítása (HL2, Episode One és Episode Two egy modban)"
+Name: "{autoprograms}\Half-Life 2 AccessMod"; Filename: "{code:GetSdkBaseExe}"; Parameters: "-game ""{app}"""; WorkingDir: "{code:GetSdkBaseDir}"; Tasks: startmenuicon; Comment: "Half-Life 2 AccessMod indítása (HL2, Episode One és Episode Two egy modban)"
 Name: "{autoprograms}\Half-Life 2 AccessMod eltávolítása"; Filename: "{uninstallexe}"; Tasks: startmenuicon
 
 [Run]
-Filename: "{code:GetSdkBaseExe}"; Parameters: "-game {#ModDirName}"; WorkingDir: "{code:GetSdkBaseDir}"; Description: "AccessMod indítása most"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{code:GetSdkBaseExe}"; Parameters: "-game ""{app}"""; WorkingDir: "{code:GetSdkBaseDir}"; Description: "AccessMod indítása most"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
 var
