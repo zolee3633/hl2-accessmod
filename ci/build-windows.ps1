@@ -22,6 +22,18 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# A git/MSBuild a haladást és figyelmeztetéseket stderr-re írja; pwsh-ben
+# ez natív parancshibaként elszállhat, ezért kikapcsoljuk: a kilépési
+# kódot minden lépésben magunk ellenőrizzük.
+$PSNativeCommandUseErrorActionPreference = $false
+# Hiba esetén GitHub-annotációként is kiírjuk az okot, így a futás
+# oldalán hitelesítés nélkül is látható, melyik lépés szállt el
+# (a teljes napló csak bejelentkezve érhető el).
+trap {
+    $msg = $_.Exception.Message -replace "`r?`n", "%0A"
+    Write-Host "::error title=AccessMod build hiba::$msg"
+    exit 1
+}
 $Root = (Resolve-Path "$PSScriptRoot\..").Path
 $SdkCommit = "20709ee115380dea9bdab5da70243262d25ae1dd"
 $TolkCommit = "e5149f0cb6ef9b941673017e0e7b7c409e485fbe"
@@ -119,7 +131,12 @@ Write-Host "MSBuild: $msbuild"
 
 foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
     Invoke-Step "MSBuild: $proj (Release, Win32)" {
-        & $msbuild "$SdkDir\src\$proj" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal
+        $errLog = Join-Path $env:TEMP ("accessmod-msbuild-" + [System.IO.Path]::GetFileNameWithoutExtension($proj) + ".log")
+        & $msbuild "$SdkDir\src\$proj" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal "/flp:errorsonly;logfile=$errLog"
+        if ($LASTEXITCODE -ne 0 -and (Test-Path $errLog)) {
+            $errs = (Get-Content $errLog -TotalCount 60) -join "%0A"
+            Write-Host "::error title=MSBuild hibák ($proj)::$errs"
+        }
     }
 }
 
