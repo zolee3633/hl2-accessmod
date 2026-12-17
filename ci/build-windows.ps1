@@ -128,13 +128,24 @@ if (-not $msbuild) {
     $msbuild = Join-Path $vsPath "MSBuild\Current\Bin\MSBuild.exe"
 }
 Write-Host "MSBuild: $msbuild"
+if (-not (Test-Path $msbuild)) { throw "MSBuild nem található: $msbuild" }
+$projList = Get-ChildItem "$SdkDir\src\game" -Recurse -Filter "*.vcxproj" -ErrorAction SilentlyContinue |
+    ForEach-Object { $_.FullName.Substring($SdkDir.Length + 1) }
+Write-Host "Generált projektek:`n$($projList -join "`n")"
+if (-not (Test-Path "$SdkDir\src\game\client\client_episodic.vcxproj")) {
+    $diag = ($projList -join "%0A")
+    Write-Host "::error title=Projektfájl hiányzik::client_episodic.vcxproj nem található. Generált projektek:%0A$diag"
+    throw "client_episodic.vcxproj nem található a VPC generálás után."
+}
 
 foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
     Invoke-Step "MSBuild: $proj (Release, Win32)" {
         $logBase = Join-Path $env:TEMP ("accessmod-msbuild-" + [System.IO.Path]::GetFileNameWithoutExtension($proj))
         $errLog = "$logBase-errors.log"
         $fullLog = "$logBase-full.log"
-        & $msbuild "$SdkDir\src\$proj" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal "/flp:errorsonly;logfile=$errLog" "/flp1:logfile=$fullLog;verbosity=normal"
+        $consoleLog = "$logBase-console.log"
+        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
+        if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
             if (Test-Path $errLog) { $lines += Get-Content $errLog -TotalCount 80 }
@@ -144,6 +155,9 @@ foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_e
             }
             if ($lines.Count -eq 0 -and (Test-Path $fullLog)) {
                 $lines = @(Get-Content $fullLog -Tail 60)
+            }
+            if ($lines.Count -eq 0 -and (Test-Path $consoleLog)) {
+                $lines = @(Get-Content $consoleLog -Tail 60)
             }
             if ($lines.Count -gt 0) {
                 $errs = ($lines -join "%0A") -replace "%", "%25" -replace "`r", ""
