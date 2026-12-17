@@ -182,6 +182,13 @@ Get-ChildItem "$SdkDir\src\vpc_scripts\*.vpc" | ForEach-Object {
     (Get-Content $_.FullName -Raw).Replace('$(VC_ExecutablePath_x64_x86)\ml.exe', $mlExe) |
         Set-Content $_.FullName -NoNewline
 }
+# A custom build lépés nem fut le; előre lefordítjuk az obj-t.
+foreach ($dir in @("game\client", "game\server")) {
+    $intDir = "$SdkDir\src\$dir\Release_mod_episodic"
+    New-Item -ItemType Directory -Force $intDir | Out-Null
+    & $mlExe /safeseh /c /Cp /Fo"$intDir\pointeroverride.obj" "$SdkDir\src\public\tier0\pointeroverride.asm"
+    if ($LASTEXITCODE -ne 0) { throw "pointeroverride.asm fordítása sikertelen ($dir)" }
+}
 
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
