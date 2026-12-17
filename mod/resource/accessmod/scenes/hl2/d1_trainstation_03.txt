@@ -1,0 +1,45 @@
+// Half-Life 2 - AccessMod jelenetleírások
+// Pálya: d1_trainstation_03 (Point Insertion - jelenetek a lakóházban)
+//
+// A leírások a pálya ismert jelenetei alapján készültek, saját magyar
+// összefoglalással (nem a játék feliratszövegével). Az illesztés
+// egyelőre részleges (match_scene_contains): a pontos entitásneveket
+// és koreografiafájlokat az első játékbeli teszt naplója alapján
+// rögzítjük. Játékbeli igazolásra vár.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"scenes"
+{
+	"map"		"d1_trainstation_03"
+	"title"		"Point Insertion - jelenetek a lakóházban"
+
+	"scene"
+	{
+		"id"		"trainstation03_razzia"
+		"title"		"Razzia a lakóházban"
+		"description"		"Civilvédelmi katonák lakásokat kutatnak át a házban. A lakók félnek, valakit el is visznek. A Combine mindenkit ellenőriz, és téged is keresnek."
+		"speakers"		"Civilvédelmi katonák és lakók"
+		"dialogue"		"A katonák parancsokat kiabálnak, a lakók könyörögnek. Egy férfi azt mondja neked, hogy a katonák az egész háztömböt átkutatják, és jobb, ha eltűnsz."
+		"player_action"		"Haladj tovább felfelé, ne kerülj a katonák útjába."
+		"after"		"Menj fel a lépcsőkön a harmadik emeletre, ahol egy ellenálló beenged a lakásába."
+		"duration_hint"		"kb. egy percig"
+		"match_scene_contains"		"metropolice"
+		"major"		"1"
+	}
+
+	"scene"
+	{
+		"id"		"trainstation03_ellenallo"
+		"title"		"Az ellenálló figyelmeztetése"
+		"description"		"Egy férfi beenged a lakásába, és elmondja, hogy a katonák téged keresnek, és az ellenállás menekülési útvonalán kell továbbmenned, a tetőkön át."
+		"speakers"		"Ellenálló férfi"
+		"dialogue"		"A férfi figyelmeztet: a katonák tudják, hogy a városban vagy. A tetőkön át kell menekülnöd, és sietned kell, mert a razzia már itt van."
+		"player_action"		"Hallgasd meg, aztán készülj futni: a katonák bármikor betörhetnek."
+		"after"		"Fuss át a lakásokon a lépcsőházig, és fel a tető felé."
+		"duration_hint"		"kb. fél percig"
+		"match_scene_contains"		"citizen"
+		"major"		"1"
+	}
+
+}
