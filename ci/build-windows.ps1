@@ -154,7 +154,8 @@ $panelH = "$SdkDir\src\public\vgui_controls\Panel.h"
 if (Test-Path $panelH) {
     (Get-Content $panelH -Raw) `
         -replace 'virtual\s+private\s+IForceVirtualInheritancePanel', 'virtual public IForceVirtualInheritancePanel' `
-        -replace 'private\s+virtual\s+IForceVirtualInheritancePanel', 'public virtual IForceVirtualInheritancePanel' |
+        -replace 'private\s+virtual\s+IForceVirtualInheritancePanel', 'public virtual IForceVirtualInheritancePanel' `
+        -replace 'virtual\s+IForceVirtualInheritancePanel', 'virtual public IForceVirtualInheritancePanel' |
         Set-Content $panelH -NoNewline
     Write-Host "Panel virtuális bázis javítva: $panelH"
     $panelLine = (Select-String -Path $panelH -Pattern 'class Panel' | Select-Object -First 1).Line
