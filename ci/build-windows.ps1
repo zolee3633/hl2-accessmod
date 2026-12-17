@@ -129,6 +129,16 @@ foreach ($m in $copyMap) {
 }
 Write-Host "AccessMod forrás bemásolva az SDK-ba."
 
+# VS2022 kompatibilitás: a régi SDK typeinfo.h-t include-ol, ami modern
+# MSVC-ben már nincs (helyette <typeinfo>).
+Get-ChildItem "$SdkDir\src" -Recurse -Include *.h, *.cpp, *.hpp |
+    Select-String -Pattern 'typeinfo\.h' -List |
+    ForEach-Object {
+        (Get-Content $_.Path -Raw) -replace '#include\s*[<"]typeinfo\.h[>"]', '#include <typeinfo>' |
+            Set-Content $_.Path -NoNewline
+        Write-Host "typeinfo.h javítva: $($_.Path)"
+    }
+
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
     # A régi VPC a solution írásához VS2010-es registrykulcsot keres;
@@ -178,7 +188,7 @@ foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_e
         $errLog = "$logBase-errors.log"
         $fullLog = "$logBase-full.log"
         $consoleLog = "$logBase-console.log"
-        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
+        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
         if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
