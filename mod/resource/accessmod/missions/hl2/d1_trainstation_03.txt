@@ -1,0 +1,57 @@
+// Half-Life 2 - AccessMod küldetéslépések
+// Pálya: d1_trainstation_03 (Point Insertion - a lakóház)
+//
+// A lépések a pálya ismert menete alapján készültek, saját magyar
+// megfogalmazásban, koordináták és pontos entitásnevek nélkül.
+// Játékbeli igazolásra vár: az első felhasználói teszt
+// entitásnaplója (accessmod_dump_entities) alapján kerülnek be a
+// target_pos / target_name értékek, és onnantól az automatikus
+// lépésváltás és az automatikus odavezetés is ezekre támaszkodik.
+// Addig a lépésváltás kézi: F12 előre, accessmod_objective_prev
+// vissza. A jeleneteket a jelenetadatbázis jelzi külön
+// (scenes/hl2/d1_trainstation_03.txt), J billentyűvel ismételhetők.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"mission"
+{
+	"map"		"d1_trainstation_03"
+	"title"		"Point Insertion - a lakóház"
+
+	"step"
+	{
+		"id"		"trainstation03_lepcso"
+		"title"		"Fel a lakóházba"
+		"instruction"		"A kapualjból egy lakóház földszintjére érsz. Az egyetlen járható út a lépcsőn vezet fel. Fent civilvédelmi katonák éppen lakásokat kutatnak át: ez egy razziába torkolló menekülés lesz, fegyvered még nincs."
+		"hint1"		"A cél: felmenni a lépcsőn az emeletre."
+		"hint2"		"Nyisd ki az ajtót magad előtt, és menj fel a lépcsőn a második emeletre."
+		"hint3"		"Haladj a folyosón a lépcsőházig, menj fel az emeletre. A folyosón katonák vannak: várd meg, amíg bemennek egy lakásba, aztán menj el a folyosó másik végébe."
+		"action"		"goto"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation03_emelet"
+		"title"		"A razzia emelete"
+		"instruction"		"A második emeleten a katonák egy lakásba törnek be. Amíg ők bent vannak, a folyosó másik végében újabb lépcső vezet feljebb. Ne állj meg bámészkodni: a katonák észrevehetnek."
+		"hint1"		"A cél: átjutni a folyosón a felfelé vezető lépcsőhöz."
+		"hint2"		"Várd meg, amíg a katonák bemennek a lakásba, aztán menj a folyosó végébe és fel a lépcsőn."
+		"hint3"		"Maradj a lépcsőfordulóban, amíg a katonák eltűnnek a lakásban, majd fuss végig a folyosón, és menj fel a következő emeletre. Ott egy férfi szólít meg egy ajtóból."
+		"action"		"goto"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"		"trainstation03_menekules"
+		"title"		"Menekülés a lakásokon át"
+		"instruction"		"A harmadik emeleten egy ellenálló férfi beenged a lakásába, és figyelmeztet, hogy a katonák téged keresnek. A razzia elér téged is: a lakásokon át kell menekülnöd, amíg a katonák betörnek. Fegyvered nincs, csak futni tudsz."
+		"hint1"		"A cél: átfutni a lakásokon a lépcsőházig."
+		"hint2"		"Menj be az ajtón, és fuss végig a szobákon, amíg lépcsőhöz nem érsz."
+		"hint3"		"Fuss át a szobákon, ne állj meg. A lépcsőnél fordulj jobbra és fuss fel a következő emeletre, át az ajtón, amit egy férfi bezár mögötted. A katonák áttörik az ajtót, ezért azonnal fuss tovább fel a lépcsőn a tető felé."
+		"action"		"goto"
+		"combat"		"1"
+	}
+
+}
