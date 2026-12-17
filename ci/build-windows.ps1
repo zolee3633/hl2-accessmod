@@ -225,7 +225,12 @@ foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_e
         if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
-            if (Test-Path $errLog) { $lines += Get-Content $errLog -TotalCount 80 }
+            if (Test-Path $fullLog) {
+                # Egyedi hibák + a hozzájuk tartozó C4624 (deleted destructor) okok.
+                $lines = @(Select-String -Path $fullLog -Pattern "error C|warning C4624|note:" |
+                    ForEach-Object { $_.Line.Trim() } | Select-Object -Unique -First 60)
+            }
+            if ($lines.Count -eq 0 -and (Test-Path $errLog)) { $lines += Get-Content $errLog -TotalCount 80 }
             if ($lines.Count -eq 0 -and (Test-Path $fullLog)) {
                 $lines = @(Select-String -Path $fullLog -Pattern "error|Error|ERROR|fatal" |
                     Select-Object -First 80 | ForEach-Object { $_.Line })
