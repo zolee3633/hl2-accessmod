@@ -260,13 +260,18 @@ if ($env:GITHUB_ACTIONS -eq "true") {
     }
 }
 
+$winSdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory -ErrorAction SilentlyContinue |
+    Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+if (-not $winSdk) { $winSdk = "10.0" }
+Write-Host "Windows SDK: $winSdk"
+
 foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
     Invoke-Step "MSBuild: $proj (Release, Win32)" {
         $logBase = Join-Path $env:TEMP ("accessmod-msbuild-" + [System.IO.Path]::GetFileNameWithoutExtension($proj))
         $errLog = "$logBase-errors.log"
         $fullLog = "$logBase-full.log"
         $consoleLog = "$logBase-console.log"
-        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v141 /p:WindowsTargetPlatformVersion=10.0 /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
+        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v141 /p:WindowsTargetPlatformVersion=$winSdk /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
         if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
