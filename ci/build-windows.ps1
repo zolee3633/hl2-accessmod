@@ -148,6 +148,17 @@ if (Test-Path $platformH) {
     Write-Host "OVERRIDE makró semlegesítve: $platformH"
 }
 
+# A Panel privát virtuális bázisa miatt a leszármazottak implicit
+# destruktora deleted lesz újabb fordítóknál (C4624/C2282).
+$panelH = "$SdkDir\src\public\vgui_controls\Panel.h"
+if (Test-Path $panelH) {
+    (Get-Content $panelH -Raw) `
+        -replace 'virtual\s+private\s+IForceVirtualInheritancePanel', 'virtual public IForceVirtualInheritancePanel' `
+        -replace 'private\s+virtual\s+IForceVirtualInheritancePanel', 'public virtual IForceVirtualInheritancePanel' |
+        Set-Content $panelH -NoNewline
+    Write-Host "Panel virtuális bázis javítva: $panelH"
+}
+
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
     # A régi VPC a solution írásához VS2010-es registrykulcsot keres;
@@ -271,7 +282,7 @@ foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_e
         $errLog = "$logBase-errors.log"
         $fullLog = "$logBase-full.log"
         $consoleLog = "$logBase-console.log"
-        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v141 /p:WindowsTargetPlatformVersion=$winSdk /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
+        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=$winSdk /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
         if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
