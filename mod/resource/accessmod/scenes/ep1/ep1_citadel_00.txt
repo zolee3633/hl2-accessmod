@@ -1,0 +1,45 @@
+// Half-Life 2: Episode One - AccessMod jelenetleírások
+// Pálya: ep1_citadel_00 (Undue Alarm, kezdő szakasz - MINTA)
+//
+// Megjegyzés: az annotálás a történet elejével, a Half-Life 2
+// kampányával indul; ez az Episode One minta a szerkezet bemutatására
+// készült, a kampány adatbázisa később bővül. A leírások saját magyar
+// összefoglalások, az illesztés részleges (match_scene_contains), a
+// pontos entitásnevek és koreografiafájlok az első játékbeli teszt
+// naplójából rögzítendők. Játékbeli igazolásra vár.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"scenes"
+{
+	"map"		"ep1_citadel_00"
+	"title"		"Undue Alarm - nyitójelenetek (minta)"
+
+	"scene"
+	{
+		"id"			"citadel00_vortigaunt_gman"
+		"title"			"A vortigauntok közbelépnek"
+		"description"	"A Citadella tetején G-Man éppen magával vinne téged és Alyxot, de vortigauntok jelennek meg, és közbelépnek: kiszabadítanak G-Man hatalma alól."
+		"speakers"		"G-Man és a vortigauntok"
+		"dialogue"		"G-Man dühösen figyelmeztet, hogy ez nem az ő terve volt, majd eltűnik. Te és Alyx visszakerültök a valóságba, a Citadella romjai közé."
+		"player_action"	"Nem kell mozognod: hallgasd végig a jelenetet."
+		"after"			"Várj, amíg Alyx és Dog kiásnak a romok alól."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"gman"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"citadel00_alyx_dog_digout"
+		"title"			"Alyx és Dog kiásnak a romok alól"
+		"description"	"City 17 romjai alatt fekszel. Alyx és Dog találnak rád: Dog félrehajítja a törmeléket, Alyx pedig föléd hajol, és megszólít."
+		"speakers"		"Alyx"
+		"dialogue"		"Alyx megkönnyebbülten üdvözöl, és elmondja, hogy a Citadella reaktora instabil: be kell mennetek, és stabilizálni kell, mielőtt az egész város elpusztul."
+		"player_action"	"Egyelőre nem kell mozognod. Amikor Alyx szól, hogy kövesd, indulj utána."
+		"after"			"Kövesd Alyxot ki a romok közül."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"alyx"
+		"major"			"1"
+	}
+}
