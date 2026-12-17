@@ -1,0 +1,7 @@
+.sdk-check/
+build-work/
+dist/
+mod/bin/*.dll
+mod/bin/LICENSE-*.txt
+*.log
+__pycache__/
