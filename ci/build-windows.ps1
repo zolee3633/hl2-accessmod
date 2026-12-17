@@ -165,13 +165,10 @@ if (Test-Path $panelH) {
 # memoverride.cpp: új CRT-ben az _CRTNOALIAS/_CRTRESTRICT makrók
 # szintaxishibát adnak; üresre állítjuk az ALLOC_CALL/FREE_CALL-t.
 $memOverride = "$SdkDir\src\public\tier0\memoverride.cpp"
-if (Test-Path $memOverride) {
-    (Get-Content $memOverride -Raw) `
-        -replace '#define ALLOC_CALL.*', '#define ALLOC_CALL' `
-        -replace '#define FREE_CALL.*', '#define FREE_CALL' |
-        Set-Content $memOverride -NoNewline
-    Write-Host "memoverride ALLOC_CALL/FREE_CALL javítva"
-}
+# A singleplayer ág memoverride.cpp-je régi CRT-hez készült; a master
+# ág verziója kezeli az új CRT-t (_MSC_VER >= 1900 ágak).
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ValveSoftware/source-sdk-2013/master/src/public/tier0/memoverride.cpp" -OutFile $memOverride
+Write-Host "memoverride.cpp master verzióra cserélve"
 
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
