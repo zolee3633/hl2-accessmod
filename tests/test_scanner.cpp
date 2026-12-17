@@ -1,0 +1,204 @@
+// Objektumszkenner-logika egységtesztje (motorfüggetlen).
+// Futtatás: g++ -std=c++11 -I src/accessmod/shared tests/test_scanner.cpp -o /tmp/test_scanner && /tmp/test_scanner
+#include <cassert>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "scanner.h"
+#include "key_bindings.h"
+
+using namespace AccessModScan;
+
+static bool Contains( const std::string &text, const char *part )
+{
+	return text.find( part ) != std::string::npos;
+}
+
+static Object Make( int id, const char *cls, float dist, float bearing,
+	int health = 100 )
+{
+	Object o;
+	o.id = id;
+	o.className = cls;
+	o.distanceMeters = dist;
+	o.bearingDeg = bearing;
+	o.health = health;
+	o.maxHealth = 100;
+	o.visible = true;
+	return o;
+}
+
+int main()
+{
+	// Magyar névszótár és tartalék ismeretlen osztályra.
+	assert( NameHu( Make( 1, "npc_zombie", 5, 0 ) ) == "zombi" );
+	assert( NameHu( Make( 1, "npc_zombine", 5, 0 ) ) == "zombine" );
+	assert( NameHu( Make( 1, "npc_combine_s", 5, 0 ) ) == "Combine katona" );
+	assert( NameHu( Make( 1, "npc_alyx", 5, 0 ) ) == "Alyx" );
+	assert( NameHu( Make( 1, "npc_barney", 5, 0 ) ) == "Barney" );
+	assert( NameHu( Make( 1, "npc_citizen", 5, 0 ) ) == "civil" );
+	assert( NameHu( Make( 1, "prop_door_rotating", 5, 0, 0 ) ) == "ajtó" );
+	assert( NameHu( Make( 1, "func_button", 5, 0, 0 ) ) == "kapcsoló" );
+	assert( NameHu( Make( 1, "item_healthkit", 5, 0, 0 ) ) == "elsősegélycsomag" );
+	assert( NameHu( Make( 1, "item_ammo_smg1", 5, 0, 0 ) ) == "lőszer" );
+	assert( NameHu( Make( 1, "weapon_shotgun", 5, 0, 0 ) ) == "sörétes puska" );
+	{
+		Object barrel = Make( 1, "prop_physics", 5, 0, 0 );
+		barrel.modelName = "models/props_c17/oildrum001_explosive.mdl";
+		assert( NameHu( barrel ) == "robbanó hordó" );
+		assert( Categorize( barrel ) == CAT_HAZARD );
+	}
+	assert( Contains( NameHu( Make( 1, "func_xyz_abc", 5, 0, 0 ) ),
+		"ismeretlen (func xyz abc)" ) );
+
+	// Kategorizálás.
+	assert( Categorize( Make( 1, "npc_alyx", 5, 0 ) ) == CAT_ALLY );
+	assert( Categorize( Make( 1, "npc_citizen", 5, 0 ) ) == CAT_ALLY );
+	assert( Categorize( Make( 1, "npc_zombie", 5, 0 ) ) == CAT_ENEMY );
+	assert( Categorize( Make( 1, "npc_turret_floor", 5, 0 ) ) == CAT_HAZARD );
+	assert( Categorize( Make( 1, "prop_door_rotating", 5, 0, 0 ) ) == CAT_DOOR );
+	assert( Categorize( Make( 1, "func_button", 5, 0, 0 ) ) == CAT_USABLE );
+	assert( Categorize( Make( 1, "item_healthcharger", 5, 0, 0 ) ) == CAT_USABLE );
+	assert( Categorize( Make( 1, "item_healthvial", 5, 0, 0 ) ) == CAT_PICKUP );
+	assert( Categorize( Make( 1, "weapon_pistol", 5, 0, 0 ) ) == CAT_PICKUP );
+	{
+		// Küldetéscél felülír: Alyx követendő célként jelenik meg.
+		Object alyx = Make( 1, "npc_alyx", 5, 0 );
+		alyx.missionObjective = true;
+		alyx.friendly = true;
+		assert( Categorize( alyx ) == CAT_OBJECTIVE );
+		// Ellenséges viszony ismeretlen NPC-nél is ellenség.
+		Object unknown = Make( 2, "npc_custom_thing", 5, 0 );
+		unknown.hostile = true;
+		assert( Categorize( unknown ) == CAT_ENEMY );
+	}
+
+	// Irány, óralap, magasságkülönbség.
+	assert( DirectionHu( 0 ) == "előtted" );
+	assert( DirectionHu( 45 ) == "előtted jobbra" );
+	assert( DirectionHu( -135 ) == "mögötted balra" );
+	assert( ClockHour( 0 ) == 12 );
+	assert( ClockHour( 90 ) == 3 );
+	assert( ClockHour( 180 ) == 6 );
+	assert( ClockHour( -90 ) == 9 );
+	assert( ClockHour( 45 ) == 2 );
+	{
+		Object o = Make( 1, "item_healthkit", 3.2f, -90, 0 );
+		o.heightDiffMeters = 2.1f;
+		std::string d = DescribeHu( o );
+		assert( Contains( d, "elsősegélycsomag, 3 méter, balra, 9 óra irányban" ) );
+		assert( Contains( d, "fölötted 2 méterrel" ) );
+		Object low = Make( 2, "item_battery", 2, 0, 0 );
+		low.heightDiffMeters = -0.4f; // nem jelentős: nem mondjuk be
+		assert( !Contains( DescribeHu( low ), "alattad" ) );
+		low.heightDiffMeters = -3.0f;
+		assert( Contains( DescribeHu( low ), "alattad 3 méterrel" ) );
+		Object hidden = Make( 3, "npc_zombie", 8, 30 );
+		hidden.visible = false;
+		hidden.attacking = true;
+		assert( Contains( DescribeHu( hidden ), "téged támad" ) );
+		assert( Contains( DescribeHu( hidden ), "fal mögött lehet" ) );
+	}
+
+	// Rendezés: küldetéscél elöl, támadó ellenség a passzív előtt,
+	// halott NPC és távoli objektum kimarad.
+	{
+		std::vector<Object> snap;
+		snap.push_back( Make( 10, "item_healthkit", 2, 0, 0 ) );
+		snap.push_back( Make( 11, "npc_zombie", 5, 0 ) );
+		Object attacker = Make( 12, "npc_combine_s", 20, 30 );
+		attacker.attacking = true;
+		snap.push_back( attacker );
+		Object objective = Make( 13, "npc_alyx", 15, -20 );
+		objective.missionObjective = true;
+		snap.push_back( objective );
+		snap.push_back( Make( 14, "npc_zombie", 3, 0, 0 ) ); // halott
+		snap.push_back( Make( 15, "npc_zombie", 90, 0 ) );   // túl messze
+		std::vector<Object> ordered = Sorted( snap, FILTER_ALL, 40.0f );
+		assert( ordered.size() == 4 );
+		assert( ordered[0].id == 13 );
+		assert( ordered[1].id == 12 );
+		assert( ordered[2].id == 11 );
+		assert( ordered[3].id == 10 );
+		// Szűrés kategóriára.
+		std::vector<Object> enemies = Sorted( snap, CAT_ENEMY, 40.0f );
+		assert( enemies.size() == 2 );
+		assert( enemies[0].id == 12 );
+	}
+
+	// Áttekintés, körbejárás, szűrőváltás, ismétlésvédelem.
+	{
+		Scanner scanner;
+		scanner.Configure( 40.0f, true );
+		std::vector<Object> snap;
+		snap.push_back( Make( 1, "npc_alyx", 6, -30 ) );
+		snap.push_back( Make( 2, "npc_zombie", 8, 45 ) );
+		snap.push_back( Make( 3, "npc_zombie", 12, 60 ) );
+		snap.push_back( Make( 4, "prop_door_rotating", 4, 0, 0 ) );
+		snap.push_back( Make( 5, "item_healthkit", 3, -90, 0 ) );
+		scanner.Update( snap );
+
+		std::string overview = scanner.OverviewHu( 100.0, true );
+		assert( Contains( overview, "Környezet:" ) );
+		assert( Contains( overview, "ellenségek: 2, legközelebbi: zombi, 8 méter" ) );
+		assert( Contains( overview, "társak: Alyx, 6 méter" ) );
+		assert( Contains( overview, "ajtók: ajtó, 4 méter" ) );
+		assert( Contains( overview, "felvehető tárgyak: elsősegélycsomag" ) );
+		// Ismétlésvédelem: ugyanaz rövid időn belül nem szól újra,
+		// kifejezett kérésre (force) igen.
+		assert( scanner.OverviewHu( 101.0, false ).empty() );
+		assert( !scanner.OverviewHu( 101.0, true ).empty() );
+		assert( !scanner.OverviewHu( 110.0, false ).empty() );
+
+		// Körbejárás: ellenség elöl (kategóriaprioritás), majd társ,
+		// ajtó, tárgy; körbeér.
+		assert( Contains( scanner.Cycle( 1 ), "zombi, 8 méter" ) );
+		assert( Contains( scanner.Cycle( 1 ), "zombi, 12 méter" ) );
+		assert( Contains( scanner.Cycle( 1 ), "Alyx" ) );
+		assert( Contains( scanner.Cycle( -1 ), "zombi, 12 méter" ) );
+
+		// Szűrőváltás: minden -> küldetéscél (üres) -> veszélyek ->
+		// ellenségek; a körbejárás csak a szűrt listát járja.
+		assert( Contains( scanner.CycleFilter(), "küldetéscél" ) );
+		assert( Contains( scanner.Cycle( 1 ), "nincs objektum" ) );
+		scanner.CycleFilter(); // veszélyek
+		assert( Contains( scanner.CycleFilter(), "ellenségek" ) );
+		assert( scanner.Ordered().size() == 2 );
+		assert( Contains( scanner.Cycle( 1 ), "(1/2, ellenségek)" ) );
+		// Végigjárva visszaér "minden"-re.
+		for ( int i = 0; i < 5; ++i )
+			scanner.CycleFilter();
+		assert( scanner.Filter() == FILTER_ALL );
+	}
+
+	// Üres környezet.
+	{
+		Scanner scanner;
+		scanner.Update( std::vector<Object>() );
+		assert( Contains( scanner.OverviewHu( 0.0, true ), "nincs bemondható objektum" ) );
+		assert( Contains( scanner.Cycle( 1 ), "nincs bemondható objektum" ) );
+	}
+
+	// Új billentyűműveletek a beállító menüben, ütközés nélkül.
+	{
+		int scan = AccessModKeys::FindAction( "accessmod_scan" );
+		int filter = AccessModKeys::FindAction( "accessmod_scan_filter" );
+		int nav = AccessModKeys::FindAction( "accessmod_nav_toggle" );
+		assert( scan >= 0 && filter >= 0 && nav >= 0 );
+		AccessModKeys::Layout layout;
+		assert( layout.KeyFor( scan ) == "V" );
+		assert( layout.KeyFor( filter ) == "N" );
+		assert( layout.KeyFor( nav ) == "G" );
+		// Nincs két művelet ugyanazon a billentyűn alapból.
+		for ( int i = 0; i < AccessModKeys::ActionCount(); ++i )
+		{
+			std::string key = layout.KeyFor( i );
+			if ( key.empty() )
+				continue;
+			assert( layout.ActionForKey( key ) == i );
+		}
+	}
+
+	printf( "test_scanner: OK\n" );
+	return 0;
+}
