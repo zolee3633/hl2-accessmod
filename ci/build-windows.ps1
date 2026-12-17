@@ -181,6 +181,7 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     $new = $text -replace '<TreatWarningAsError>true</TreatWarningAsError>', '<TreatWarningAsError>false</TreatWarningAsError>'
     $new = $new -replace '<ConformanceMode>true</ConformanceMode>', '<ConformanceMode>false</ConformanceMode>'
     $new = $new -replace '/WX(?![-\w])', '/WX-'
+    $new = $new -replace '/std:c\+\+\w+', ''
     # Régi kód: C++14 szabvány (újabb szinten C2282 stb. hibák jönnek).
     if ($new -match '<LanguageStandard>') {
         $new = $new -replace '<LanguageStandard>[^<]*</LanguageStandard>', '<LanguageStandard>stdcpp14</LanguageStandard>'
