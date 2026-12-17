@@ -139,6 +139,15 @@ Get-ChildItem "$SdkDir\src" -Recurse -Include *.h, *.cpp, *.hpp |
         Write-Host "typeinfo.h javítva: $($_.Path)"
     }
 
+# VS2022 kompatibilitás: az OVERRIDE makró override-ként hibát ad olyan
+# destruktoroknál, amelyek bázisa nem virtuális (C2282). Üresre állítjuk.
+$platformH = "$SdkDir\src\public\tier0\platform.h"
+if (Test-Path $platformH) {
+    (Get-Content $platformH -Raw) -replace '#define OVERRIDE override', '#define OVERRIDE' |
+        Set-Content $platformH -NoNewline
+    Write-Host "OVERRIDE makró semlegesítve: $platformH"
+}
+
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
     # A régi VPC a solution írásához VS2010-es registrykulcsot keres;
