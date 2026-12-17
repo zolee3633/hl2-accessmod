@@ -180,6 +180,12 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     $text = Get-Content $_.FullName -Raw
     $new = $text -replace '<TreatWarningAsError>true</TreatWarningAsError>', '<TreatWarningAsError>false</TreatWarningAsError>'
     $new = $new -replace '/WX(?![-\w])', '/WX-'
+    # Régi kód: C++14 szabvány (újabb szinten C2282 stb. hibák jönnek).
+    if ($new -match '<LanguageStandard>') {
+        $new = $new -replace '<LanguageStandard>[^<]*</LanguageStandard>', '<LanguageStandard>stdcpp14</LanguageStandard>'
+    } else {
+        $new = $new -replace '</ClCompile>', '<LanguageStandard>stdcpp14</LanguageStandard></ClCompile>'
+    }
     if ($new -ne $text) {
         Set-Content $_.FullName $new -NoNewline
         Write-Host "WX kikapcsolva: $($_.FullName)"
