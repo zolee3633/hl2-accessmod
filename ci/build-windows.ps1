@@ -243,13 +243,30 @@ $optDiag = ($optLines -join "%0A") -replace "%", "%25" -replace "`r", ""
 $optDiag = $optDiag -replace "%250A", "%0A"
 Write-Host "::warning title=Kliensprojekt kapcsolók::$optDiag"
 
+# Régi egyjátékos SDK: v141 (VS2017) toolsettel fordul, v143-mal nem
+# (deleted destructor C4624/C2282 a vgui Panel-leszármazottaknál).
+if ($env:GITHUB_ACTIONS -eq "true") {
+    $vsInstaller = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vsPath = & $vswhere -latest -property installationPath
+    if (-not (Test-Path "$vsPath\VC\Tools\MSVC\14.16.27023")) {
+        Write-Host "v141 toolset telepítése..."
+        $p = Start-Process $vsInstaller -ArgumentList @(
+            "modify", "--installPath", "`"$vsPath`"",
+            "--add", "Microsoft.VisualStudio.Component.VC.v141.x86.x64",
+            "--quiet", "--norestart", "--nocache"
+        ) -Wait -PassThru
+        Write-Host "vs_installer exit: $($p.ExitCode)"
+    }
+}
+
 foreach ($proj in @("game\client\client_episodic.vcxproj", "game\server\server_episodic.vcxproj")) {
     Invoke-Step "MSBuild: $proj (Release, Win32)" {
         $logBase = Join-Path $env:TEMP ("accessmod-msbuild-" + [System.IO.Path]::GetFileNameWithoutExtension($proj))
         $errLog = "$logBase-errors.log"
         $fullLog = "$logBase-full.log"
         $consoleLog = "$logBase-console.log"
-        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
+        cmd /c "`"$msbuild`" `"$SdkDir\src\$proj`" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v141 /p:WindowsTargetPlatformVersion=10.0 /p:TreatWarningAsError=false /m /v:minimal `"/flp:errorsonly;logfile=$errLog`" `"/flp1:logfile=$fullLog;verbosity=normal`" > `"$consoleLog`" 2>&1"
         if (Test-Path $consoleLog) { Get-Content $consoleLog | Write-Host }
         if ($LASTEXITCODE -ne 0) {
             $lines = @()
