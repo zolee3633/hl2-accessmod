@@ -162,6 +162,17 @@ if (Test-Path $panelH) {
     Write-Host "::warning title=Panel deklaráció::$panelLine"
 }
 
+# memoverride.cpp: új CRT-ben az _CRTNOALIAS/_CRTRESTRICT makrók
+# szintaxishibát adnak; üresre állítjuk az ALLOC_CALL/FREE_CALL-t.
+$memOverride = "$SdkDir\src\public\tier0\memoverride.cpp"
+if (Test-Path $memOverride) {
+    (Get-Content $memOverride -Raw) `
+        -replace '#define ALLOC_CALL.*', '#define ALLOC_CALL' `
+        -replace '#define FREE_CALL.*', '#define FREE_CALL' |
+        Set-Content $memOverride -NoNewline
+    Write-Host "memoverride ALLOC_CALL/FREE_CALL javítva"
+}
+
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
     # A régi VPC a solution írásához VS2010-es registrykulcsot keres;
