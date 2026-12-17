@@ -188,9 +188,9 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     }
     # Destruktor kivételspecifikáció (C2282) régi kódnál.
     if ($new -match '<AdditionalOptions>') {
-        $new = $new -replace '<AdditionalOptions>', '<AdditionalOptions>/Zc:implicitNoexcept- '
+        $new = $new -replace '<AdditionalOptions>', '<AdditionalOptions>/permissive /Zc:implicitNoexcept- '
     } else {
-        $new = $new -replace '</ClCompile>', '<AdditionalOptions>/Zc:implicitNoexcept-</AdditionalOptions></ClCompile>'
+        $new = $new -replace '</ClCompile>', '<AdditionalOptions>/permissive /Zc:implicitNoexcept-</AdditionalOptions></ClCompile>'
     }
     if ($new -ne $text) {
         Set-Content $_.FullName $new -NoNewline
