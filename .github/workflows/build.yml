@@ -1,0 +1,87 @@
+name: AccessMod build (Windows)
+
+# Half-Life 2 AccessMod (HL2 + Episode One + Episode Two) - 0. mérföldkő CI.
+# A tényleges buildlépések a ci/build-windows.ps1 szkriptben vannak,
+# hogy helyi Windows gépen is ugyanúgy futtatható legyen.
+# Eredmény: hordozható zip + Inno Setup telepítő artifactként.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Verziószám (pl. 0.8.0)"
+        required: false
+        default: "0.8.0"
+  push:
+    paths:
+      - "src/**"
+      - "mod/**"
+      - "ci/**"
+      - "installer/**"
+      - "tools/**"
+      - "tests/**"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  # Motorfüggetlen egységtesztek külön jobban: a Windows-build artifactja
+  # akkor is elkészül, ha egy teszt piros, de a hiba látható marad.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Forrás letöltése
+        uses: actions/checkout@v4
+
+      - name: C++ egységtesztek
+        run: |
+          set -e
+          mkdir -p /tmp/accessmod-tests
+          for t in tests/test_*.cpp; do
+            n=$(basename "$t" .cpp)
+            g++ -std=c++11 -Wall -Wextra -Wformat=2 -I src/accessmod/shared "$t" -o "/tmp/accessmod-tests/$n"
+            "/tmp/accessmod-tests/$n"
+          done
+
+      - name: Python formátumtesztek
+        run: |
+          python3 tests/test_mission_format.py
+          python3 tests/test_scene_format.py
+
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Forrás letöltése
+        uses: actions/checkout@v4
+
+      - name: Python beállítása
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: MSVC fejlesztői környezet (x86)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Inno Setup telepítése
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build (SDK + Tolk + csomagolás + telepítő)
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.version }}"
+          if (-not $version) { $version = "0.8.0" }
+          ./ci/build-windows.ps1 -Version $version
+
+      - name: Eredmények feltöltése
+        uses: actions/upload-artifact@v4
+        with:
+          name: hl2-ep1-accessmod-m0
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/accessmod_latest_version.txt
+          if-no-files-found: error
