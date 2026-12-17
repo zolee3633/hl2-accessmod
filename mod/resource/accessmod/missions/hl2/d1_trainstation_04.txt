@@ -1,0 +1,70 @@
+// Half-Life 2 - AccessMod küldetéslépések
+// Pálya: d1_trainstation_04 (Point Insertion - menekülés a tetőkön)
+//
+// A lépések a pálya ismert menete alapján készültek, saját magyar
+// megfogalmazásban, koordináták és pontos entitásnevek nélkül.
+// Játékbeli igazolásra vár: az első felhasználói teszt
+// entitásnaplója (accessmod_dump_entities) alapján kerülnek be a
+// target_pos / target_name értékek, és onnantól az automatikus
+// lépésváltás és az automatikus odavezetés is ezekre támaszkodik.
+// Addig a lépésváltás kézi: F12 előre, accessmod_objective_prev
+// vissza. A jeleneteket a jelenetadatbázis jelzi külön
+// (scenes/hl2/d1_trainstation_04.txt), J billentyűvel ismételhetők.
+//
+// Formátum: lásd a szülő mappa README.md fájlját.
+
+"mission"
+{
+	"map"		"d1_trainstation_04"
+	"title"		"Point Insertion - menekülés a tetőkön"
+
+	"step"
+	{
+		"id"		"trainstation04_teto"
+		"title"		"Ki a tetőre"
+		"instruction"		"A lépcső tetején kijutsz a tetőre. A katonák lőnek rád, miközben a tetőkön át menekülsz. Fegyvered még mindig nincs, ezért a fedezék és a sebesség a barátod. Néhány találat nem öl meg, de a zuhanás igen."
+		"hint1"		"A cél: átjutni a tetőn a párkányokig."
+		"hint2"		"Fordulj jobbra, menj fel a falépcsőn, majd balra a falnyílás felé, és tovább a farámpán."
+		"hint3"		"Fuss a falnyíláson át, fel a rámpán, majd balra fedezékbe. Haladj a tető másik végébe, ahol deszkák hidalnak át egy rést két épület között."
+		"action"		"goto"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"		"trainstation04_deszkak"
+		"title"		"Át a deszkákon"
+		"instruction"		"Két deszka vezet át a tetők közötti résen. Alattad az utca, katonákkal. Óvatosan, de határozottan menj át, majd kövesd a párkányokat az épület fala mentén."
+		"hint1"		"A cél: átmenni a deszkákon és tovább a párkányokon."
+		"hint2"		"Menj le a lejtőn a deszkákhoz, kelj át rajtuk, és haladj a párkányokon."
+		"hint3"		"Lépj a deszkákra és menj át a túloldalra. Utána a fal menti párkányokon haladj, amíg egy bemélyedéshez nem érsz, ahonnan galambok röppennek fel. Ott egy pillanatra megpihenhetsz."
+		"action"		"goto"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"		"trainstation04_ablak"
+		"title"		"Be az ablakon"
+		"instruction"		"A párkányok egy nyitott ablakhoz vezetnek. Ugorj be rajta az épületbe, és menj le a lépcsőn. Lent katonák várnak: ez az a pont, ahol sarokba szorítanak."
+		"hint1"		"A cél: bejutni az ablakon és lemenni a lépcsőn."
+		"hint2"		"Haladj tovább a párkányon a jobb oldali nyitott ablakig, és ugorj be."
+		"hint3"		"Fuss végig a párkányon, ugorj be az ablakon, menj le a lépcsőn és át az ajtón. A katonák megtámadnak: ne harcolj, nincs fegyvered. Valaki a segítségedre siet."
+		"action"		"goto"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"		"trainstation04_alyx"
+		"title"		"Alyx megment"
+		"instruction"		"Amikor a katonák sarokba szorítanak, egy fiatal nő, Alyx Vance jelenik meg, és gyorsan elintézi a támadókat. Ő az ellenállás egyik vezetője, és Dr. Kleiner laborjába vezet téged. Kövesd őt."
+		"hint1"		"A cél: követni Alyxot a labor felé."
+		"hint2"		"Alyx megmentett: indulj utána, amerre ő megy."
+		"hint3"		"Kövesd Alyxot a folyosón és a lifthez. Beszél hozzád közben: hallgasd meg, és maradj a közelében. A pálya a labor felé vezető úton töltődik tovább."
+		"action"		"follow"
+		"target_class"		"npc_alyx"
+		"combat"		"0"
+	}
+
+}
