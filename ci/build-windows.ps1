@@ -172,13 +172,16 @@ Write-Host "memoverride.cpp master verzióra cserélve"
 
 # pointeroverride.asm custom build: a $(VC_ExecutablePath_x64_x86)
 # makró VS2022-ben üres; ml.exe a PATH-ból hívandó.
-# pointeroverride csak XP SP1-hez kellett (EncodePointer); modern
-# Windowson felesleges, a custom build lépése VS2022-ben nem fut.
+# pointeroverride.asm custom build: a $(VC_ExecutablePath_x64_x86)
+# makró VS2022-ben üres; az ml.exe teljes útvonalát írjuk be.
+$mlExe = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter ml.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match 'Hostx86\\x86' } | Select-Object -First 1 -ExpandProperty FullName
+if (-not $mlExe) { throw "ml.exe nem található" }
+Write-Host "ml.exe: $mlExe"
 Get-ChildItem "$SdkDir\src\vpc_scripts\*.vpc" | ForEach-Object {
-    (Get-Content $_.FullName -Raw) -replace 'pointeroverride\.asm', 'pointeroverride.asm.disabled' |
+    (Get-Content $_.FullName -Raw).Replace('$(VC_ExecutablePath_x64_x86)\ml.exe', $mlExe) |
         Set-Content $_.FullName -NoNewline
 }
-Write-Host "pointeroverride kikapcsolva"
 
 # --- 3. VPC projektgenerálás + MSBuild --------------------------------------
 if ($env:GITHUB_ACTIONS -eq "true") {
