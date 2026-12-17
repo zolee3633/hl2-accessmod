@@ -193,6 +193,8 @@ Get-ChildItem "$SdkDir\src" -Recurse -Filter *.vcxproj | ForEach-Object {
     $text = Get-Content $_.FullName -Raw
     $new = $text -replace '<TreatWarningAsError>true</TreatWarningAsError>', '<TreatWarningAsError>false</TreatWarningAsError>'
     $new = $new -replace '<ConformanceMode>true</ConformanceMode>', '<ConformanceMode>false</ConformanceMode>'
+    # Kikapcsolt kivételkezelés mellett a destruktorok deleteddé válnak (C4624/C2282).
+    $new = $new -replace '<ExceptionHandling>false</ExceptionHandling>', '<ExceptionHandling>Sync</ExceptionHandling>'
     $new = $new -replace '/WX(?![-\w])', '/WX-'
     $new = $new -replace '/std:c\+\+\w+', ''
     # Régi kód: C++14 szabvány (újabb szinten C2282 stb. hibák jönnek).
