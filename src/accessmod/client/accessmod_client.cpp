@@ -9,6 +9,7 @@
 #include "../shared/campaign.h"
 #include "../shared/spoken_menu.h"
 #include "../shared/key_bindings.h"
+#include "../shared/menu_key_poll.h"
 #include "../shared/targeting.h"
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
@@ -26,6 +27,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cctype>
+#include <cstdlib>
 #include <vector>
 
 // --- Beállítások (convarok) -------------------------------------------------
@@ -1299,44 +1301,240 @@ static void ExecuteMenuAction( const AccessModMenu::Action &a )
 	}
 }
 
-static void CC_Menu() { s_menu.Open(); AnnounceMenu(); }
+// --- Menübillentyűk: bind + képkockánkénti polling -------------------------
+// A Source főmenü/GameUI felületén a bindelt konzolparancsok nem jutnak
+// el a klienshez (ezért nem működött az F2 a főmenüben), játékon belül
+// viszont a bind működik. Ezért a menübillentyűket (a felhasználói
+// kiosztás szerint, alapból F2/F3/F4/F5) minden képkockán lekérdezzük
+// az IInputSystemmel is, és a két út közös dispatcherbe fut: ugyanaz a
+// fizikai lenyomás a poll-tick alapján csak egyszer hajtódik végre
+// (shared/menu_key_poll.h), akár a polling, akár a bind érkezik előbb.
+// A bindokat szándékosan meghagyjuk: ha a polling valamiért nem futna
+// (pl. eltérő motorág), játékon belül továbbra is működik a menü.
+enum MenuKeyAction
+{
+	MENU_KEY_OPEN = 0,
+	MENU_KEY_NEXT,
+	MENU_KEY_SELECT,
+	MENU_KEY_BACK,
+	MENU_KEY_COUNT
+};
+
+static const char *s_menuKeyCommands[MENU_KEY_COUNT] =
+{
+	"accessmod_menu",
+	"accessmod_menu_next",
+	"accessmod_menu_select",
+	"accessmod_menu_back"
+};
+
+static int s_lastMenuPressedTick[MENU_KEY_COUNT] = { 0, 0, 0, 0 };
+static bool s_menuKeysSynced = false;
+
+// A kiosztásban szereplő billentyűnév ButtonCode-ra fordítása. A
+// SHIFT/CTRL/ALT gyűjtőnevek mindkét oldali billentyűt jelentik.
+static int ResolveMenuKeyCodes( int menuAction, ButtonCode_t codes[2] )
+{
+	int action = AccessModKeys::FindAction( s_menuKeyCommands[menuAction] );
+	std::string key = action >= 0 ? s_keys.KeyFor( action ) : "";
+	if ( key.empty() || !g_pInputSystem )
+		return 0;
+	if ( key == "SHIFT" )
+	{
+		codes[0] = KEY_LSHIFT; codes[1] = KEY_RSHIFT; return 2;
+	}
+	if ( key == "CTRL" )
+	{
+		codes[0] = KEY_LCONTROL; codes[1] = KEY_RCONTROL; return 2;
+	}
+	if ( key == "ALT" )
+	{
+		codes[0] = KEY_LALT; codes[1] = KEY_RALT; return 2;
+	}
+	ButtonCode_t code = g_pInputSystem->StringToButtonCode( key.c_str() );
+	if ( code == BUTTON_CODE_INVALID || code == KEY_NONE )
+	{
+		// Tartalék az F-billentyűkre és betűkre/számokra, ha a név
+		// feloldása motoráganként eltérne.
+		if ( key.size() >= 2 && key[0] == 'F' &&
+			key[1] >= '1' && key[1] <= '9' )
+		{
+			int fn = atoi( key.c_str() + 1 );
+			if ( fn >= 1 && fn <= 12 )
+				code = (ButtonCode_t)( KEY_F1 + fn - 1 );
+		}
+		else if ( key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z' )
+			code = (ButtonCode_t)( KEY_A + key[0] - 'A' );
+		else if ( key.size() == 1 && key[0] >= '0' && key[0] <= '9' )
+			code = (ButtonCode_t)( KEY_0 + key[0] - '0' );
+	}
+	if ( code == BUTTON_CODE_INVALID || code == KEY_NONE )
+		return 0;
+	codes[0] = code;
+	return 1;
+}
+
+static int MenuKeyPressedTick( int menuAction )
+{
+	ButtonCode_t codes[2];
+	int n = ResolveMenuKeyCodes( menuAction, codes );
+	int tick = 0;
+	for ( int i = 0; i < n; ++i )
+	{
+		int t = g_pInputSystem->GetButtonPressedTick( codes[i] );
+		if ( t > tick )
+			tick = t;
+	}
+	return tick;
+}
+
+static void ExecuteMenuKeyAction( int menuAction )
+{
+	switch ( menuAction )
+	{
+	case MENU_KEY_OPEN:
+		s_menu.Open();
+		AnnounceMenu();
+		AccessModLog::Write( "Menu megnyitva (bemondott menu)." );
+		break;
+	case MENU_KEY_NEXT:
+		if ( s_menu.IsOpen() ) { s_menu.Move( 1 ); AnnounceMenu(); }
+		break;
+	case MENU_KEY_SELECT:
+		if ( s_menu.IsOpen() ) ExecuteMenuAction( s_menu.Select() );
+		break;
+	case MENU_KEY_BACK:
+		if ( s_menu.IsOpen() && s_menu.IsKeysChoiceLevel() )
+		{
+			// Döntési szinten a Vissza „mégse" döntés.
+			using namespace AccessModMenu;
+			Action a;
+			a.type = s_menu.GetLevel() == LEVEL_KEYS_CONFLICT
+				? ACTION_KEYS_CONFLICT_CHOICE : ACTION_KEYS_NVDA_CHOICE;
+			a.setting = "cancel";
+			ExecuteMenuAction( a );
+			break;
+		}
+		if ( s_menu.IsOpen() )
+		{
+			s_menu.Back();
+			if ( s_menu.IsOpen() )
+				AnnounceMenu();
+			else
+				SpeakIfEnabled( "Menü bezárva.", AccessModSpeechQueue::PRIO_RESPONSE, true );
+		}
+		break;
+	}
+}
+
+// Közös belépési pont a bind és a polling számára. pressedTick: a
+// lenyomás poll-tickje (bindnál az aktuális billentyűé, pollingnál az
+// észlelt lenyomásé); kézzel beírt parancsnál régi tick érkezik, azt a
+// dedupe nem szűri.
+static void HandleMenuKeyAction( int menuAction, const char *source,
+	int pressedTick )
+{
+	if ( s_capturingKey )
+		return; // rögzítés alatt minden billentyű az új billentyű lehet
+	int pollTick = g_pInputSystem ? g_pInputSystem->GetPollTick() : 0;
+	if ( AccessModMenuKeys::IsSamePressDuplicate( pressedTick,
+			s_lastMenuPressedTick[menuAction], pollTick ) )
+	{
+		AccessModLog::Write(
+			"Menubillentyu duplikatum kiszurve: parancs=%s forras=%s tick=%d",
+			s_menuKeyCommands[menuAction], source, pressedTick );
+		return;
+	}
+	if ( pressedTick > 0 )
+		s_lastMenuPressedTick[menuAction] = pressedTick;
+	AccessModLog::Write( "Menubillentyu: parancs=%s forras=%s tick=%d menu_nyitva=%d",
+		s_menuKeyCommands[menuAction], source, pressedTick,
+		s_menu.IsOpen() ? 1 : 0 );
+	ExecuteMenuKeyAction( menuAction );
+}
+
+static void CC_Menu()
+{
+	HandleMenuKeyAction( MENU_KEY_OPEN, "bind/parancs",
+		MenuKeyPressedTick( MENU_KEY_OPEN ) );
+}
 static ConCommand accessmod_menu( "accessmod_menu", CC_Menu,
 	"Bemondott AccessMod menü megnyitása (játékválasztás: HL2, Episode One, Episode Two)" );
 
-static void CC_MenuNext() { if ( s_capturingKey ) return; if ( s_menu.IsOpen() ) { s_menu.Move( 1 ); AnnounceMenu(); } }
+static void CC_MenuNext()
+{
+	HandleMenuKeyAction( MENU_KEY_NEXT, "bind/parancs",
+		MenuKeyPressedTick( MENU_KEY_NEXT ) );
+}
 static ConCommand accessmod_menu_next( "accessmod_menu_next", CC_MenuNext, "Menü: következő elem" );
 
 static void CC_MenuPrev() { if ( s_capturingKey ) return; if ( s_menu.IsOpen() ) { s_menu.Move( -1 ); AnnounceMenu(); } }
 static ConCommand accessmod_menu_prev( "accessmod_menu_prev", CC_MenuPrev, "Menü: előző elem" );
 
-static void CC_MenuSelect() { if ( s_capturingKey ) return; if ( s_menu.IsOpen() ) ExecuteMenuAction( s_menu.Select() ); }
+static void CC_MenuSelect()
+{
+	HandleMenuKeyAction( MENU_KEY_SELECT, "bind/parancs",
+		MenuKeyPressedTick( MENU_KEY_SELECT ) );
+}
 static ConCommand accessmod_menu_select( "accessmod_menu_select", CC_MenuSelect, "Menü: aktuális elem kiválasztása" );
 
 static void CC_MenuBack()
 {
-	if ( s_capturingKey )
-		return; // rögzítés alatt minden billentyű az új billentyű lehet
-	if ( s_menu.IsOpen() && s_menu.IsKeysChoiceLevel() )
-	{
-		// Döntési szinten a Vissza „mégse" döntés.
-		using namespace AccessModMenu;
-		Action a;
-		a.type = s_menu.GetLevel() == LEVEL_KEYS_CONFLICT
-			? ACTION_KEYS_CONFLICT_CHOICE : ACTION_KEYS_NVDA_CHOICE;
-		a.setting = "cancel";
-		ExecuteMenuAction( a );
-		return;
-	}
-	if ( s_menu.IsOpen() )
-	{
-		s_menu.Back();
-		if ( s_menu.IsOpen() )
-			AnnounceMenu();
-		else
-			SpeakIfEnabled( "Menü bezárva.", AccessModSpeechQueue::PRIO_RESPONSE, true );
-	}
+	HandleMenuKeyAction( MENU_KEY_BACK, "bind/parancs",
+		MenuKeyPressedTick( MENU_KEY_BACK ) );
 }
 static ConCommand accessmod_menu_back( "accessmod_menu_back", CC_MenuBack, "Menü: vissza vagy bezárás" );
+
+// Képkockánkénti menübillentyű-lekérdezés: így a bemondott menü a
+// főmenüben (GameUI) is megnyitható és kezelhető, ahol a bindelt
+// parancsok nem jutnak el a klienshez. A billentyűk a felhasználói
+// kiosztást követik, átkötés után azonnal az új billentyű érvényes.
+static void UpdateMenuKeys()
+{
+	if ( !g_pInputSystem || !s_initialized )
+		return;
+	if ( s_capturingKey )
+	{
+		// Rögzítés alatt nem aktiválunk menüt, és a lenyomásokat
+		// „kezeltnek" jelöljük, hogy a rögzített billentyű a
+		// rögzítés vége után se süsse el azonnal a menüakciót.
+		for ( int i = 0; i < MENU_KEY_COUNT; ++i )
+			s_lastMenuPressedTick[i] = MenuKeyPressedTick( i );
+		return;
+	}
+	if ( !s_menuKeysSynced )
+	{
+		// Első lekérdezés: a korábbi lenyomásokat nem játsszuk le,
+		// csak naplózzuk a figyelt billentyűket diagnosztikához.
+		s_menuKeysSynced = true;
+		for ( int i = 0; i < MENU_KEY_COUNT; ++i )
+		{
+			s_lastMenuPressedTick[i] = MenuKeyPressedTick( i );
+			int action = AccessModKeys::FindAction( s_menuKeyCommands[i] );
+			std::string key = action >= 0 ? s_keys.KeyFor( action ) : "";
+			ButtonCode_t codes[2];
+			int n = ResolveMenuKeyCodes( i, codes );
+			AccessModLog::Write(
+				"Menubillentyu polling aktiv: parancs=%s billentyu=%s feloldva=%d",
+				s_menuKeyCommands[i], key.empty() ? "(nincs)" : key.c_str(), n );
+		}
+		return;
+	}
+	for ( int i = 0; i < MENU_KEY_COUNT; ++i )
+	{
+		int pressedTick = MenuKeyPressedTick( i );
+		if ( AccessModMenuKeys::IsNewPress( pressedTick,
+				s_lastMenuPressedTick[i] ) )
+		{
+			int action = AccessModKeys::FindAction( s_menuKeyCommands[i] );
+			std::string key = action >= 0 ? s_keys.KeyFor( action ) : "";
+			AccessModLog::Write(
+				"Menubillentyu eszlelve pollinggal: parancs=%s billentyu=%s tick=%d",
+				s_menuKeyCommands[i], key.c_str(), pressedTick );
+			HandleMenuKeyAction( i, "polling", pressedTick );
+		}
+	}
+}
 
 static void CC_Keys() { s_menu.SetKeyLayout( &s_keys ); s_menu.OpenKeys(); AnnounceMenu(); }
 static ConCommand accessmod_keys( "accessmod_keys", CC_Keys,
@@ -1397,6 +1595,7 @@ public:
 		UpdateHealthWarnings();
 		UpdateTargeting();
 		UpdateNavigation();
+		UpdateMenuKeys();
 		UpdateKeyCapture();
 	}
 };

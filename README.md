@@ -33,11 +33,14 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
 - **Bemondott saját menü (F2):** Folytatás / Játékválasztás
   (Half-Life 2, Episode One, Episode Two) / Beállítások / Kilépés;
   kampányonként új játék, fejezetválasztás és folytatás. F3 következő
-  elem, F4 kiválasztás, F5 vissza. A kampányt a mod a pályanév
+  elem, F4 kiválasztás, F5 vissza. A menübillentyűket a mod
+  képkockánként is figyeli, így a menü a játék főmenüjében is
+  megnyitható és kezelhető, ahol a bindelt parancsok nem jutnak el a
+  klienshez. A kampányt a mod a pályanév
   előtagjából is felismeri (HL2: `d1_`/`d2_`/`d3_`, Episode One:
   `ep1_`, Episode Two: `ep2_`), és pályabetöltéskor bemondja.
 - Induláskor az NVDA magyarul bemondja a verziószámot is: „AccessMod
-  0.8.2 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
+  0.8.3 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
   képernyőolvasó, SAPI tartalékhang szólal meg. A verziószám a
   bemondott menü címében és az `accessmod_version` paranccsal is
   lekérdezhető, hibajelentéshez ezt add meg.
@@ -207,7 +210,7 @@ kicsomagolod az új zipet. A mod legfeljebb bemondott értesítést ad
 arról, hogy új verzió érhető el (kikapcsolható:
 `accessmod_update_check 0`).
 
-Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.8.2
+Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.8.3
 betöltve”), a bemondott menü (F2) címében is szerepel, és az
 `accessmod_version` konzolparancs is bemondja. Hibajelentéshez mindig
 add meg a verziószámot.
@@ -289,7 +292,7 @@ Ha az új verzióval gond van, vissza tudsz állni:
 
 1. Indítsd el az NVDA-t.
 2. Indítsd el a modot a Steam könyvtárból vagy a parancsikonnal.
-   Induláskor hallanod kell: „AccessMod 0.8.2 betöltve.
+   Induláskor hallanod kell: „AccessMod 0.8.3 betöltve.
    Képernyőolvasó észlelve: NVDA.”
 3. Nyomd meg az **F2** billentyűt: a bemondott AccessMod menü szólal
    meg. **F3** következő elem, **F4** kiválasztás, **F5** vissza.
@@ -534,7 +537,7 @@ A telepíthető csomag Windowson készül, két úton:
    tools, Windows SDK), Git és Python 3 mellett:
 
    ```powershell
-   .\ci\build-windows.ps1 -Version 0.8.2
+   .\ci\build-windows.ps1 -Version 0.8.3
    ```
 
 A build rögzített commitról tölti le a Valve Source SDK 2013-at
@@ -557,6 +560,7 @@ g++ -std=c++11 -I src/accessmod/shared tests/test_targeting.cpp -o /tmp/test_tar
 g++ -std=c++11 -I src/accessmod/shared tests/test_update_check.cpp -o /tmp/test_update_check && /tmp/test_update_check
 g++ -std=c++11 -I src/accessmod/shared tests/test_scanner.cpp -o /tmp/test_scanner && /tmp/test_scanner
 g++ -std=c++11 -I src/accessmod/shared tests/test_navigation.cpp -o /tmp/test_navigation && /tmp/test_navigation
+g++ -std=c++11 -I src/accessmod/shared tests/test_menu_key_poll.cpp -o /tmp/test_menu_key_poll && /tmp/test_menu_key_poll
 python3 tests/test_mission_format.py
 python3 tests/test_scene_format.py
 ```
