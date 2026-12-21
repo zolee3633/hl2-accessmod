@@ -650,6 +650,7 @@ static float s_navFollowLastCheck = 0.0f;
 static bool s_navFollowWaitingAnnounced = false;
 static float s_navLastLog = 0.0f;
 static float s_navLastFrameTime = 0.0f;
+static std::string s_navStepId; // melyik kuldeteslepeshez indult az odavezetes
 
 static void SetHeldCommand( bool want, bool &held, const char *onCmd,
 	const char *offCmd )
@@ -980,6 +981,23 @@ static void UpdateNavigation()
 		SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
 		s_navUseSince = now;
 	}
+	if ( decision.state == AccessModNav::STATE_ARRIVED && !s_navFollow )
+	{
+		// Megerkezeskor automatikus lepesvaltas, hogy a lanc
+		// (allomas -> ter -> lakohaz -> tetok -> labor) G + varakozas
+		// ritmusban vegigjarhato legyen a teleport jelenetig.
+		const AccessModMissionStep *step =
+			AccessModMission::CurrentStep();
+		if ( step && step->id == s_navStepId &&
+			step->action != "wait" && step->action != "combat" )
+		{
+			AccessModLog::Write(
+				"Odavezetes megerkezes, automatikus lepesvaltas: %s",
+				step->id.c_str() );
+			s_navStepId.clear();
+			AccessModMission::NextStep( false );
+		}
+	}
 	if ( !decision.messageHu.empty() )
 	{
 		bool critical = decision.state == AccessModNav::STATE_RECOVER_STOP ||
@@ -1062,6 +1080,7 @@ static void CC_NavToggle()
 		return;
 	}
 	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	s_navStepId = step ? step->id : "";
 	bool scenePaused = AccessModSceneGuide::GuidancePaused();
 	AccessModLog::Write(
 		"Odavezetes G: lepes=%s action=%s target_class=%s jelenet_szunet=%d",
@@ -2055,5 +2074,10 @@ void AccessMod_ClientLevelInit( const char *pMapName )
 		snprintf( buf, sizeof( buf ), "Pálya betöltve: %s.", pMapName ? pMapName : "ismeretlen" );
 	SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_STATUS, false );
 	if ( AccessModMission::HasSteps() )
+	{
 		AccessModMission::AnnounceCurrent( true );
+		SpeakIfEnabled( "Odavezetéshez nyomd meg a G billentyűt. "
+			"Jelenet alatt a mozgás szünetel, utána folytatódik.",
+			AccessModSpeechQueue::PRIO_STATUS, false );
+	}
 }
