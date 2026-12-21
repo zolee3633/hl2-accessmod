@@ -10,6 +10,7 @@
 #include "../shared/spoken_menu.h"
 #include "../shared/key_bindings.h"
 #include "../shared/menu_key_poll.h"
+#include "../shared/map_load_watch.h"
 #include "../shared/targeting.h"
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
@@ -77,6 +78,11 @@ static AccessModHealth::Monitor s_healthMonitor;
 static bool s_initialized = false;
 static std::string s_gameDir;
 static AccessModMenu::Menu s_menu;
+// Pályabetöltés figyelése: ha a menüből indított pálya nem töltődik
+// be (pl. hiányzik a pályafájl), bemondjuk a hibát és újranyitjuk a
+// menüt, hogy ne csend legyen. A logika motorfüggetlen
+// (shared/map_load_watch.h).
+static AccessModMapWatch::Watch s_mapWatch;
 
 // Billentyűbeállítás állapota. A kiosztás logikája motorfüggetlen
 // (shared/key_bindings.h); itt a rögzítés, érvényesítés és profilkezelés
@@ -1209,9 +1215,48 @@ static std::string SanitizeProfileName( const char *pArg )
 // / Beállítások / Kilépés; kampányonként új játék és fejezetválasztás.
 // Az állapotgép motorfüggetlen (shared/spoken_menu.h), itt csak a
 // bemondás és a végrehajtás (map/load/quit/convar) történik.
-static void AnnounceMenu()
+static void AnnounceMenu( bool interrupt = true )
 {
-	AccessModSpeech::Speak( s_menu.AnnounceText(), AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModSpeech::Speak( s_menu.AnnounceText(), AccessModSpeechQueue::PRIO_RESPONSE, interrupt );
+}
+
+// Pályabetöltés figyelése képkockánként. Hiba vagy időtúllépés
+// esetén bemondjuk, mi történt, naplózunk, és újranyitjuk a
+// bemondott menüt, hogy a felhasználó újra próbálhassa vagy másik
+// kampányt választhasson.
+static void UpdateMapLoadWatch( float frametime )
+{
+	if ( !s_mapWatch.IsPending() || !engine )
+		return;
+	std::string map = s_mapWatch.Map();
+	std::string label = s_mapWatch.Label();
+	AccessModMapWatch::Result result =
+		s_mapWatch.Update( frametime, engine->MapLoadFailed() );
+	if ( result == AccessModMapWatch::RESULT_NONE )
+		return;
+	std::string text;
+	if ( result == AccessModMapWatch::RESULT_FAILED )
+	{
+		AccessModLog::Write( "Palyabetoltes SIKERTELEN (MapLoadFailed): %s (%s)",
+			map.c_str(), label.c_str() );
+		text = "Hiba: a pálya nem töltődött be: " + label +
+			(map.empty() ? std::string( "." ) : " (" + map + ").") +
+			" Lehet, hogy a pálya fájlja hiányzik a telepítésből, vagy"
+			" a Half-Life 2 másik Steam könyvtárban van, mint a Source"
+			" SDK Base. Visszatértem a menübe.";
+	}
+	else
+	{
+		AccessModLog::Write( "Palyabetoltes IDOTULLEPES: %s (%s)",
+			map.c_str(), label.c_str() );
+		text = "Hiba: a pálya nem töltődött be időben: " + label +
+			(map.empty() ? std::string( "." ) : " (" + map + ").") +
+			" Visszatértem a menübe; próbáld újra, vagy válassz másik"
+			" kampányt.";
+	}
+	SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	s_menu.Open();
+	AnnounceMenu( false );
 }
 
 static void ExecuteMenuAction( const AccessModMenu::Action &a )
@@ -1223,6 +1268,7 @@ static void ExecuteMenuAction( const AccessModMenu::Action &a )
 	case ACTION_CONTINUE:
 		SpeakIfEnabled( "Folytatás: a legutóbbi gyorsmentés betöltése.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		s_mapWatch.Start( "", "Folytatás" );
 		ExecClientCmd( "load quick", true );
 		break;
 	case ACTION_NEW_GAME:
@@ -1237,6 +1283,7 @@ static void ExecuteMenuAction( const AccessModMenu::Action &a )
 			: std::string( "Fejezet indítása: " ) +
 				AccessModCampaign::NameHu( a.campaign ) + ". Betöltés folyamatban.";
 		SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		s_mapWatch.Start( a.map, AccessModCampaign::NameHu( a.campaign ) );
 		ExecClientCmd( cmd, true );
 		break;
 	}
@@ -1759,6 +1806,7 @@ public:
 		UpdateTargeting();
 		UpdateNavigation();
 		UpdateMenuKeys();
+		UpdateMapLoadWatch( frametime );
 		UpdateAutoOpenMenu( frametime );
 		UpdateKeyCapture();
 	}
@@ -1820,6 +1868,7 @@ void AccessMod_ClientShutdown()
 	StopAutoFire();
 	StopNavMovement();
 	s_nav.Reset();
+	s_mapWatch.Clear();
 	AccessModLog::Write( "AccessMod kliens leallitas." );
 	AccessModSpeech::Shutdown();
 	s_initialized = false;
@@ -1828,6 +1877,8 @@ void AccessMod_ClientShutdown()
 void AccessMod_ClientLevelInit( const char *pMapName )
 {
 	AccessModLog::Write( "Palya betoltese: %s", pMapName ? pMapName : "?" );
+	if ( s_mapWatch.LevelLoaded( pMapName ? pMapName : "" ) )
+		AccessModLog::Write( "Palyabetoltes sikeres: %s", pMapName );
 	s_armor = -1;
 	s_healthMonitor.Reset();
 	StopAutoFire();

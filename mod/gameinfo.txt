@@ -29,11 +29,11 @@
 			"game+mod+mod_write+default_write_path"		"|gameinfo_path|."
 			"gamebin"									"|gameinfo_path|bin"
 
-			// Mindharom kampany tartalma az SDK Base 2013 SP
-			// telepitesebol (hl2 + episodic + ep2 VPK-k es mappak).
-			// Sorrend: ep2 > episodic > hl2, ahogy az epizodikus
-			// projektek szoktak mountolni; igy mindharom kampany
-			// palyai (d1_/d2_/d3_, ep1_, ep2_) egy modbol elerhetok.
+			// Alaptartalom az SDK Base 2013 SP telepitesebol
+			// (hl2 + episodic + ep2 VPK-k es mappak). Sorrend:
+			// ep2 > episodic > hl2, ahogy az epizodikus projektek
+			// szoktak mountolni. A HL2 kampanypalyak nem itt vannak,
+			// azokat lentebb, az egyesitett telepitesbol mountoljuk.
 			"game_lv"			"|all_source_engine_paths|hl2/hl2_lv.vpk"
 			"game+mod"			"|all_source_engine_paths|ep2/ep2_english.vpk"
 			"game+mod"			"|all_source_engine_paths|ep2/ep2_pak.vpk"
@@ -52,15 +52,24 @@
 			"platform"			"|all_source_engine_paths|platform/platform_misc.vpk"
 			"platform"			"|all_source_engine_paths|platform"
 
-			// KISERLETI, alapbol kikapcsolva: az egyesitett HL2
-			// telepites friss (20. evfordulós) tartalmanak mountolasa
-			// kozvetlenul a Half-Life 2 mappabol. Az SDK Base tartalma
-			// regebbi allapot; hogy az uj palyak/assetek kompatibilisek-e
-			// a 2013-as motorral, csak jatekteszttel derul ki (PLAN.md).
-			// Ha a teszt hianyo asseteket mutat, ezeket kell elesiteni:
-			// "game"	"|all_source_engine_paths|../Half-Life 2/ep2/ep2_pak.vpk"
-			// "game"	"|all_source_engine_paths|../Half-Life 2/episodic/ep1_pak.vpk"
-			// "game"	"|all_source_engine_paths|../Half-Life 2/hl2/hl2_pak.vpk"
+			// Az egyesitett Half-Life 2 telepites tartalma, az SDK Base
+			// tartalma UTAN (alacsonyabb prioritas, csak hianypotlas).
+			// Erre azert van szukseg, mert az SDK Base 2013 SP hl2
+			// tartalma NEM tartalmazza a HL2 kampanypalyakat
+			// (d1_/d2_/d3_): azok az egyesitett telepites
+			// hl2/maps mappajaban vannak (2026-12-21-i teszt: az
+			// Episode One elindult, a sima HL2 nem). A mappak mountja
+			// adja a palyakat; a VPK-k az evfordulós asseteket potoljak.
+			// Feltetelezi, hogy a Half-Life 2 es az SDK Base ugyanabban
+			// a Steam konyvtarban van (common/Half-Life 2 az SDK Base
+			// mappaja mellett). A 20. evfordulós palyak 2013-as
+			// motorral valo kompatibilitasa jatekteszttel igazolando.
+			"game"				"|all_source_engine_paths|../Half-Life 2/hl2/hl2_pak.vpk"
+			"game"				"|all_source_engine_paths|../Half-Life 2/hl2_complete/hl2_complete_misc.vpk"
+			"game"				"|all_source_engine_paths|../Half-Life 2/hl2"
+			"game"				"|all_source_engine_paths|../Half-Life 2/episodic"
+			"game"				"|all_source_engine_paths|../Half-Life 2/ep2"
+			"game"				"|all_source_engine_paths|../Half-Life 2/hl2_complete"
 		}
 	}
 }

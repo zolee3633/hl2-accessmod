@@ -43,7 +43,7 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   előtagjából is felismeri (HL2: `d1_`/`d2_`/`d3_`, Episode One:
   `ep1_`, Episode Two: `ep2_`), és pályabetöltéskor bemondja.
 - Induláskor az NVDA magyarul bemondja a verziószámot is: „AccessMod
-  0.8.3 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
+  0.8.4 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
   képernyőolvasó, SAPI tartalékhang szólal meg. A verziószám a
   bemondott menü címében és az `accessmod_version` paranccsal is
   lekérdezhető, hibajelentéshez ezt add meg.
@@ -56,7 +56,12 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   verzióról, a frissítés soha nem történik meg magától és a
   jóváhagyásod nélkül. Részletek a „Frissítés” fejezetben.
 - Mindhárom kampány kezdőpályája indítható a menüből
-  (`d1_trainstation_01`, `ep1_citadel_00`, `ep2_outland_01`);
+  (`d1_trainstation_01`, `ep1_citadel_00`, `ep2_outland_01`). A HL2
+  kampánypályák az egyesített Half-Life 2 telepítésből mountolódnak
+  (az SDK Base tartalmában nincsenek meg), ezért a Half-Life 2-nek és
+  az SDK Base-nek ugyanabban a Steam könyvtárban kell lennie. Ha egy
+  pálya nem töltődik be, a mod bemondja a hibát és visszatér a
+  menübe, nem marad csendben a főmenüben;
   pályabetöltéskor kampány, pályanév és az első küldetésfeladat
   bemondása, ahol már van útmutató.
 - Állapotbemondás: életerő, páncél, fegyver és tárban lévő lőszer.
@@ -213,7 +218,7 @@ kicsomagolod az új zipet. A mod legfeljebb bemondott értesítést ad
 arról, hogy új verzió érhető el (kikapcsolható:
 `accessmod_update_check 0`).
 
-Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.8.3
+Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.8.4
 betöltve”), a bemondott menü (F2) címében is szerepel, és az
 `accessmod_version` konzolparancs is bemondja. Hibajelentéshez mindig
 add meg a verziószámot.
@@ -295,7 +300,7 @@ Ha az új verzióval gond van, vissza tudsz állni:
 
 1. Indítsd el az NVDA-t.
 2. Indítsd el a modot a Steam könyvtárból vagy a parancsikonnal.
-   Induláskor hallanod kell: „AccessMod 0.8.3 betöltve.
+   Induláskor hallanod kell: „AccessMod 0.8.4 betöltve.
    Képernyőolvasó észlelve: NVDA.”
 3. Nyomd meg az **F2** billentyűt: a bemondott AccessMod menü szólal
    meg. **F3** következő elem, **F4** kiválasztás, **F5** vissza.
@@ -519,11 +524,16 @@ Naplófájlok csatolva: igen/nem
 - **A mod nem indul / hiányzó tartalom hiba.** Telepítve van-e az
   egyesített Half-Life 2 (AppID 220) és a Source SDK Base 2013
   Singleplayer? Próbáld az SDK Base `upcoming` bétaágát. A pontos
-  hibaüzenetet és a naplókat küldd vissza; a `gameinfo.txt` VPK-listája
-  és mountolási sorrendje az első teszt alapján véglegesedik. Ha egy
-  kampány pályája hiányzó assetekkel töltődik, azt is jelezd: ilyenkor
-  az egyesített telepítés friss tartalmának közvetlen mountolását kell
-  élesíteni (a `gameinfo.txt`-ben előkészítve, kikapcsolva).
+  hibaüzenetet és a naplókat küldd vissza.
+- **Az Episode One elindul, a sima Half-Life 2 nem.** A HL2
+  kampánypályák az egyesített telepítés `hl2/maps` mappájában vannak,
+  a mod onnan mountolja őket (`../Half-Life 2/hl2` az SDK Base
+  tartalma után). Ehhez a Half-Life 2-nek és a Source SDK Base 2013
+  Singleplayernek ugyanabban a Steam könyvtárban kell lennie
+  (`steamapps/common` alatt egymás mellett). Ha a pálya mégsem tölt
+  be, a mod bemondja a hibát; a pontos ok az
+  `accessmod_client.log` fájlban van (`Palyabetoltes SIKERTELEN`
+  vagy `IDOTULLEPES` sor).
 - **A pálya betölt, de nincs feladatbemondás.** Az F7 billentyűvel kérd
   le; ha azt mondja, nincs útmutató ehhez a pályához, a lépésfájl nem
   töltődött be — a kliensnapló megmondja, melyik útvonalon kereste.
@@ -540,7 +550,7 @@ A telepíthető csomag Windowson készül, két úton:
    tools, Windows SDK), Git és Python 3 mellett:
 
    ```powershell
-   .\ci\build-windows.ps1 -Version 0.8.3
+   .\ci\build-windows.ps1 -Version 0.8.4
    ```
 
 A build rögzített commitról tölti le a Valve Source SDK 2013-at
@@ -564,6 +574,7 @@ g++ -std=c++11 -I src/accessmod/shared tests/test_update_check.cpp -o /tmp/test_
 g++ -std=c++11 -I src/accessmod/shared tests/test_scanner.cpp -o /tmp/test_scanner && /tmp/test_scanner
 g++ -std=c++11 -I src/accessmod/shared tests/test_navigation.cpp -o /tmp/test_navigation && /tmp/test_navigation
 g++ -std=c++11 -I src/accessmod/shared tests/test_menu_key_poll.cpp -o /tmp/test_menu_key_poll && /tmp/test_menu_key_poll
+g++ -std=c++11 -I src/accessmod/shared tests/test_map_load_watch.cpp -o /tmp/test_map_load_watch && /tmp/test_map_load_watch
 python3 tests/test_mission_format.py
 python3 tests/test_scene_format.py
 ```
