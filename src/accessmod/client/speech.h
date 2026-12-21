@@ -19,5 +19,7 @@ namespace AccessModSpeech
 	void HistoryStep( int direction );
 
 	bool IsAvailable();
+	bool IsSpeaking(); // a képernyőolvasó éppen beszél-e (Tolk)
+	bool HasPending(); // van-e sorban álló, még ki nem mondott üzenet
 	const char *ScreenReaderName(); // pl. "NVDA", vagy "" ha nincs
 }

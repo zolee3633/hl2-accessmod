@@ -154,11 +154,18 @@ void AccessModSpeech::Speak( const std::string &utf8Text, int priority, bool int
 	if ( interrupt || !speaking )
 	{
 		if ( priority <= AccessModSpeechQueue::PRIO_STATUS )
+		{
+			if ( s_queue.HasPending() )
+				AccessModLog::Write(
+					"Beszed: sorban allo uzenetek eldobva allapot/kritikus uzenet miatt." );
 			s_queue.Clear(); // kritikus/állapot üzenet eldobja a háttérsort
+		}
 		OutputNow( utf8Text, interrupt );
 	}
 	else
 	{
+		AccessModLog::Write( "Beszed sorba allitva (prioritas=%d): %s",
+			priority, utf8Text.c_str() );
 		s_queue.Push( utf8Text, priority );
 	}
 }
@@ -207,4 +214,9 @@ void AccessModSpeech::HistoryStep( int direction )
 }
 
 bool AccessModSpeech::IsAvailable() { return s_bAvailable; }
+bool AccessModSpeech::IsSpeaking()
+{
+	return s_Tolk_IsSpeaking && s_Tolk_IsSpeaking();
+}
+bool AccessModSpeech::HasPending() { return s_queue.HasPending(); }
 const char *AccessModSpeech::ScreenReaderName() { return s_readerName.c_str(); }

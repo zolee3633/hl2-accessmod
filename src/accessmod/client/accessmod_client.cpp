@@ -1337,6 +1337,7 @@ static bool s_menuKeysSynced = false;
 // játék választásához nem kell F2-t nyomni; F3/F4/F5 pollinggal megy.
 static bool s_autoOpenPending = false;
 static float s_autoOpenDelay = 0.0f;
+static float s_autoOpenWaited = 0.0f; // beszédre várakozás felső korláttal
 
 // A kiosztásban szereplő billentyűnév ButtonCode-ra fordítása. A
 // SHIFT/CTRL/ALT gyűjtőnevek mindkét oldali billentyűt jelentik.
@@ -1606,6 +1607,15 @@ static void UpdateAutoOpenMenu( float frametime )
 	s_autoOpenDelay -= frametime;
 	if ( s_autoOpenDelay > 0.0f )
 		return;
+	// A betöltési bemondást nem szakítjuk meg: megvárjuk, amíg a
+	// képernyőolvasó befejezi és a beszédsor kiürül (felső korlát:
+	// 15 másodperc, ha az IsSpeaking jelzés megbízhatatlan lenne).
+	if ( ( AccessModSpeech::IsSpeaking() || AccessModSpeech::HasPending() ) &&
+		s_autoOpenWaited < 15.0f )
+	{
+		s_autoOpenWaited += frametime;
+		return;
+	}
 	s_autoOpenPending = false;
 	s_menu.Open();
 	AccessModLog::Write( "Menu automatikusan megnyitva indulas utan." );
@@ -1618,7 +1628,10 @@ static void UpdateAutoOpenMenu( float frametime )
 	std::string text = s_menu.AnnounceText() + ". Léptetés: " + nextKey +
 		" billentyű, kiválasztás: " + selectKey + ", vissza: " + backKey +
 		". Új játékhoz lépj a Játékválasztás pontra, és válaszd ki.";
-	AccessModSpeech::Speak( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModLog::Write( "Automatikus menu bemondasa beszédre: %s", text.c_str() );
+	// interrupt=false: a menü bemondása sorba áll a betöltési üzenet
+	// mögé, nem vágja el azt.
+	AccessModSpeech::Speak( text, AccessModSpeechQueue::PRIO_RESPONSE, false );
 }
 
 // --- Képkockánkénti frissítés ----------------------------------------------
@@ -1666,6 +1679,7 @@ void AccessMod_ClientInit()
 		else
 			text += " Képernyőolvasó nem észlelhető, tartalék hangot használok.";
 		text += " A bemondott menü néhány másodperc múlva automatikusan megnyílik.";
+		AccessModLog::Write( "Indulasi bemondas beszédre: %s", text.c_str() );
 		SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_STATUS, false );
 	}
 	else
@@ -1677,6 +1691,7 @@ void AccessMod_ClientInit()
 	// hogy a főmenüben F2 nélkül is lehessen új játékot választani.
 	s_autoOpenPending = true;
 	s_autoOpenDelay = 3.5f;
+	s_autoOpenWaited = 0.0f;
 
 	engine->ClientCmd( "exec accessmod.cfg" );
 	// Csendes frissítésellenőrzés: csak új verzió esetén szól, és
