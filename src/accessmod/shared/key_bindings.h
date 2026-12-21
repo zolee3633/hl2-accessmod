@@ -90,6 +90,7 @@ namespace AccessModKeys
 			{ "accessmod_nav_stop",       "Automatikus odavezetés leállítása", "AccessMod", "" },
 			{ "accessmod_context_action", "Kontextus-akció: rész-lépésekben segít (Shift: diagnosztika)", "AccessMod", "B" },
 			{ "accessmod_diagnose",       "Diagnosztika: közeli entitások és célfeloldás", "AccessMod", "I" },
+			{ "accessmod_obstacle",       "Mi van előttem: akadály bemondása", "AccessMod", "O" },
 		};
 		count = (int)( sizeof( kActions ) / sizeof( kActions[0] ) );
 		return kActions;

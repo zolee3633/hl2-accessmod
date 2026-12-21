@@ -166,7 +166,7 @@ int main()
 		assert( scanner.Ordered().size() == 2 );
 		assert( Contains( scanner.Cycle( 1 ), "(1/2, ellenségek)" ) );
 		// Végigjárva visszaér "minden"-re.
-		for ( int i = 0; i < 5; ++i )
+		for ( int i = 0; i < 6; ++i ) // akadályok kategóriával
 			scanner.CycleFilter();
 		assert( scanner.Filter() == FILTER_ALL );
 	}

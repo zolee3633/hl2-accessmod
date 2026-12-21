@@ -657,6 +657,14 @@ static bool s_actionDuckHeld = false;
 static bool s_actionAttack2Held = false;
 static float s_actionPhaseStarted = 0.0f;
 static bool s_actionUseSent = false;
+// Akadály-bemondás állapota (0.9.2).
+static float s_obstacleLastAuto = -100.0f;
+static float s_obstacleLastCollision = -100.0f;
+static std::string s_obstacleLastAutoText;
+static float s_obstacleLastAutoSpeak = -100.0f;
+static AccessModNav::Vec3 s_obstacleAnchorPos;
+static float s_obstacleAnchorTime = 0.0f;
+static bool s_obstacleAnchorValid = false;
 
 static void SetHeldCommand( bool want, bool &held, const char *onCmd,
 	const char *offCmd )
@@ -868,6 +876,28 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 		playerPos = AccessModNav::Vec3( o.x, o.y, o.z );
 	}
 	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( source == 4 )
+	{
+		// Akadály-bemondás. Automatikus szövegnél spamvédelem:
+		// ugyanaz 4 másodpercen belül nem ismétlődik.
+		std::string text = detail;
+		bool isAuto = text.find( "Akadály előtted:" ) == 0;
+		if ( isAuto && text == s_obstacleLastAutoText &&
+			now - s_obstacleLastAutoSpeak < 4.0f )
+			return;
+		if ( isAuto )
+		{
+			s_obstacleLastAutoText = text;
+			s_obstacleLastAutoSpeak = now;
+		}
+		if ( !text.empty() )
+			SpeakIfEnabled( text,
+				isAuto ? AccessModSpeechQueue::PRIO_STATUS
+					: AccessModSpeechQueue::PRIO_RESPONSE,
+				!isAuto );
+		AccessModLog::Write( "Akadaly bemondas: %s", detail );
+		return;
+	}
 	if ( source == 3 )
 	{
 		// Diagnosztika: csak bemondás, mozgás nem indul.
@@ -1022,10 +1052,58 @@ static void UpdateActionAssist( float now )
 
 // Képkockánkénti odavezetés: állapotgép döntése, nézés és mozgás
 // végrehajtása, jelenet alatti szünet, kézi megszakítás mozgásbillentyűvel.
+// Akadály-észlelés mozgás közben: közeledéskor automatikus bemondás
+// kérése, elakadáskor (mozgásszándék mellett nincs haladás)
+// ütközés-bemondás kérése. A trace szerveroldalon fut.
+static void UpdateObstacleWatch( float now )
+{
+	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( !pPlayer || AccessModSceneGuide::GuidancePaused() )
+	{
+		s_obstacleAnchorValid = false;
+		return;
+	}
+	Vector o = pPlayer->GetAbsOrigin();
+	AccessModNav::Vec3 pos( o.x, o.y, o.z );
+	bool wantMove = s_navForwardHeld ||
+		( g_pInputSystem && g_pInputSystem->IsButtonDown( KEY_W ) );
+	if ( !s_obstacleAnchorValid )
+	{
+		s_obstacleAnchorPos = pos;
+		s_obstacleAnchorTime = now;
+		s_obstacleAnchorValid = true;
+		return;
+	}
+	float movedMeters = AccessModNav::Dist2D( pos, s_obstacleAnchorPos )
+		/ 39.37f;
+	float elapsed = now - s_obstacleAnchorTime;
+	if ( elapsed >= 1.0f )
+	{
+		if ( wantMove && movedMeters < 0.12f &&
+			now - s_obstacleLastCollision >= 5.0f )
+		{
+			s_obstacleLastCollision = now;
+			ExecClientCmd( "accessmod_obstacle_request 2", true );
+			AccessModLog::Write(
+				"Utkozes eszlelve: mozgas-szamdek mellett %.2f m / %.1f mp",
+				movedMeters, elapsed );
+		}
+		else if ( movedMeters >= 0.4f &&
+			now - s_obstacleLastAuto >= 1.5f )
+		{
+			s_obstacleLastAuto = now;
+			ExecClientCmd( "accessmod_obstacle_request 1" );
+		}
+		s_obstacleAnchorPos = pos;
+		s_obstacleAnchorTime = now;
+	}
+}
+
 static void UpdateNavigation()
 {
 	float nowEarly = gpGlobals ? gpGlobals->curtime : 0.0f;
 	UpdateActionAssist( nowEarly );
+	UpdateObstacleWatch( nowEarly );
 	// Kovetes-mod: mozgo cel (Alyx) eseten idonkent ujrakeressuk a
 	// celt es ujratervezunk, akkor is, ha mar megerkeztunk hozza.
 	if ( s_navFollow && !AccessModSceneGuide::GuidancePaused() &&
@@ -1403,6 +1481,20 @@ static void CC_Diagnose()
 }
 static ConCommand accessmod_diagnose( "accessmod_diagnose", CC_Diagnose,
 	"Diagnosztika bemondasa: kozeli entitasok, kuldetescel-feloldas" );
+
+static void CC_Obstacle()
+{
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter, ezért nem tudom "
+			"megmondani, mi van előtted.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	ExecClientCmd( "accessmod_obstacle_request 0", true );
+}
+static ConCommand accessmod_obstacle( "accessmod_obstacle", CC_Obstacle,
+	"Mi van elottem: akadaly bemondasa tavolsaggal es szabad irannyal" );
 
 // --- Akadálymentes billentyűbeállítás --------------------------------------
 // Művelet kiválasztása után a következő billentyűleütést rögzítjük az

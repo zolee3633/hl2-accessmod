@@ -31,6 +31,7 @@ namespace AccessModScan
 		CAT_DOOR,          // ajtók, átjárók
 		CAT_USABLE,        // kapcsolók, töltőállomások, használható tárgyak
 		CAT_PICKUP,        // felvehető: életerő, lőszer, fegyver
+		CAT_OBSTACLE,      // akadályok: láda, hordó, kerítés, falrész
 		CAT_UNKNOWN,       // besorolatlan (szűrőben csak "minden" alatt látszik)
 		CAT_COUNT
 	};
@@ -49,6 +50,7 @@ namespace AccessModScan
 		case CAT_DOOR: return "ajtók";
 		case CAT_USABLE: return "használható tárgyak";
 		case CAT_PICKUP: return "felvehető tárgyak";
+		case CAT_OBSTACLE: return "akadályok";
 		default: return "egyéb";
 		}
 	}
@@ -146,6 +148,16 @@ namespace AccessModScan
 			StartsWithStr( c, "prop_physics_" );
 	}
 
+	// Akadályosztályok: statikus/fizikai tárgyak és szerkezetek,
+	// amelyeknek nekimehet a játékos (láda, kerítés, falrész).
+	inline bool IsObstacleClass( const std::string &c )
+	{
+		return c == "prop_static" || c == "prop_dynamic" ||
+			c == "prop_dynamic_override" || c == "func_brush" ||
+			c == "func_wall" || c == "func_illusionary" ||
+			IsMovableProp( c );
+	}
+
 	inline bool IsPickupClass( const std::string &c )
 	{
 		if ( c == "item_healthcharger" || c == "item_suitcharger" ||
@@ -177,6 +189,8 @@ namespace AccessModScan
 			return CAT_USABLE;
 		if ( IsPickupClass( c ) )
 			return CAT_PICKUP;
+		if ( IsObstacleClass( c ) )
+			return CAT_OBSTACLE;
 		if ( isNpc )
 			return o.hostile ? CAT_ENEMY : CAT_ALLY;
 		return CAT_UNKNOWN;
@@ -192,7 +206,7 @@ namespace AccessModScan
 		if ( StartsWithStr( c, "npc_" ) )
 			return o.health > 0; // halott NPC nem érdekes
 		if ( IsHazard( o ) || IsDoorClass( c ) || IsUsableClass( c ) ||
-			IsPickupClass( c ) || IsMovableProp( c ) )
+			IsPickupClass( c ) || IsObstacleClass( c ) )
 			return true;
 		return o.missionObjective;
 	}
@@ -267,6 +281,36 @@ namespace AccessModScan
 		if ( c == "weapon_stunstick" ) return "sokkolóbot";
 		if ( c == "weapon_alyxgun" ) return "Alyx pisztolya";
 		if ( StartsWithStr( c, "weapon_" ) ) return "fegyver";
+		if ( IsObstacleClass( c ) )
+		{
+			std::string model = o.modelName;
+			for ( size_t i = 0; i < model.size(); ++i )
+				if ( model[i] >= 'A' && model[i] <= 'Z' )
+					model[i] = (char)( model[i] - 'A' + 'a' );
+			if ( ContainsStr( model, "fence" ) ||
+				ContainsStr( model, "chainlink" ) ) return "kerítés";
+			if ( ContainsStr( model, "railing" ) ||
+				ContainsStr( model, "rail" ) ) return "korlát";
+			if ( ContainsStr( model, "gate" ) ) return "kapu";
+			if ( ContainsStr( model, "crate" ) ||
+				ContainsStr( model, "box" ) )
+				return IsMovableProp( c )
+					? "mozgatható láda (gravitációs fegyverrel)" : "láda";
+			if ( ContainsStr( model, "barrel" ) ||
+				ContainsStr( model, "oildrum" ) )
+				return IsMovableProp( c )
+					? "mozgatható hordó (gravitációs fegyverrel)" : "hordó";
+			if ( ContainsStr( model, "train" ) ) return "vonat";
+			if ( ContainsStr( model, "bench" ) ) return "pad";
+			if ( ContainsStr( model, "table" ) ||
+				ContainsStr( model, "desk" ) ) return "asztal";
+			if ( ContainsStr( model, "wall" ) ||
+				ContainsStr( model, "concrete" ) ||
+				ContainsStr( model, "brick" ) ) return "falrész";
+			if ( c == "func_brush" || c == "func_wall" )
+				return "falrész";
+			if ( !IsMovableProp( c ) ) return "akadály";
+		}
 		if ( IsMovableProp( c ) )
 		{
 			if ( ContainsStr( o.modelName, "barrel" ) ||
@@ -417,7 +461,7 @@ namespace AccessModScan
 			// CAT_UNKNOWN nem önálló szűrő: csak "minden" alatt látszik.
 			if ( m_filter == FILTER_ALL )
 				m_filter = CAT_OBJECTIVE;
-			else if ( m_filter >= CAT_PICKUP )
+			else if ( m_filter >= CAT_OBSTACLE )
 				m_filter = FILTER_ALL;
 			else
 				++m_filter;

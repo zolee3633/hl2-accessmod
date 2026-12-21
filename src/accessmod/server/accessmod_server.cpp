@@ -16,6 +16,7 @@
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
 #include "../shared/goal_resolution.h"
+#include "../shared/obstacle.h"
 #include "../shared/version.h"
 #include <algorithm>
 #include <cstdlib>
@@ -284,6 +285,20 @@ void AccessMod_SendScan()
 			return AccessModScan::SortScore( a ) <
 				AccessModScan::SortScore( b );
 		} );
+	// Akadályokból csak a legközelebbi 12 menjen át, hogy a
+	// prop_static tömeg ne szorítsa ki a fontos objektumokat.
+	{
+		std::vector<AccessModScan::Object> kept;
+		int obstacles = 0;
+		for ( size_t i = 0; i < objects.size(); ++i )
+		{
+			if ( AccessModScan::Categorize( objects[i] ) ==
+				AccessModScan::CAT_OBSTACLE && ++obstacles > 12 )
+				continue;
+			kept.push_back( objects[i] );
+		}
+		objects = kept;
+	}
 	if ( objects.size() > 48 )
 		objects.resize( 48 );
 
@@ -821,6 +836,86 @@ void AccessMod_SendMissionNav( const AccessModGoal::Query &q,
 		r.reasonHu.c_str() );
 	AccessMod_SendNavPath( goal, goalNameHu, detailBuf );
 }
+
+// Akadály-bemondás (0.9.2): előrenéző trace középen/balra/jobbra.
+// mode: 0 = lekérdezés (O billentyű), 1 = automatikus közeledés
+// (csak közeli akadálynál válaszol), 2 = ütközés.
+static AccessModObstacle::Hit AccessMod_TraceObstacle(
+	CBasePlayer *pPlayer, float yawOffsetDeg, float rangeMeters )
+{
+	AccessModObstacle::Hit h;
+	Vector eye = pPlayer->EyePosition();
+	// Mellkasmagasságból nézünk előre, hogy a padló ne legyen akadály.
+	eye.z -= 18.0f;
+	QAngle angles = pPlayer->EyeAngles();
+	angles.x = 0.0f;
+	angles.y += yawOffsetDeg;
+	Vector forward;
+	AngleVectors( angles, &forward );
+	Vector end = eye + forward * ( rangeMeters * 39.37f );
+	trace_t tr;
+	UTIL_TraceLine( eye, end, MASK_SOLID, pPlayer,
+		COLLISION_GROUP_NONE, &tr );
+	if ( tr.fraction >= 0.999f )
+		return h;
+	h.hit = true;
+	h.distanceMeters = tr.fraction * rangeMeters;
+	if ( tr.m_pEnt )
+	{
+		h.className = tr.m_pEnt->GetClassname()
+			? tr.m_pEnt->GetClassname() : "";
+		h.entityName = tr.m_pEnt->GetEntityName().ToCStr();
+		h.modelName = STRING( tr.m_pEnt->GetModelName() );
+	}
+	if ( tr.surface.name )
+		h.surfaceName = tr.surface.name;
+	return h;
+}
+
+static void CC_ObstacleRequest( const CCommand &args )
+{
+	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
+	if ( !pPlayer )
+		return;
+	int mode = args.ArgC() > 1 ? atoi( args[1] ) : 0;
+	AccessModObstacle::Hit front =
+		AccessMod_TraceObstacle( pPlayer, 0.0f, 12.0f );
+	AccessModObstacle::Hit left =
+		AccessMod_TraceObstacle( pPlayer, 45.0f, 8.0f );
+	AccessModObstacle::Hit right =
+		AccessMod_TraceObstacle( pPlayer, -45.0f, 8.0f );
+	std::string detail;
+	if ( mode == 1 )
+	{
+		// Automatikus: csak közeli akadálynál szólunk; a kliens
+		// spamvédelme dönt a bemondásról, itt a szöveg készül.
+		if ( !front.hit || front.distanceMeters > 3.5f )
+			return;
+		detail = AccessModObstacle::DescribeHu( front,
+			"Akadály előtted:" );
+	}
+	else if ( mode == 2 )
+		detail = AccessModObstacle::CollisionHu( front, left, right );
+	else
+		detail = AccessModObstacle::QueryHu( front, left, right );
+	AccessModLog::Write(
+		"Akadaly trace: mode=%d elol=%s/%s/%s tav_m=%.1f bal=%s tav_m=%.1f "
+		"jobb=%s tav_m=%.1f uzenet=%s",
+		mode, front.className.c_str(), front.entityName.c_str(),
+		front.modelName.c_str(), front.distanceMeters,
+		left.className.c_str(), left.distanceMeters,
+		right.className.c_str(), right.distanceMeters,
+		detail.c_str() );
+	std::vector<AccessModNav::Waypoint> empty;
+	Vector start = pPlayer->GetAbsOrigin();
+	// source=4: akadály-bemondás, mozgás nem indul.
+	AccessMod_SendPathMessage( pPlayer, empty, start, "akadály", 4,
+		detail );
+}
+static ConCommand accessmod_obstacle_request(
+	"accessmod_obstacle_request", CC_ObstacleRequest,
+	"Akadaly elotted: trace bemondas (0 lekerdezes, 1 auto, 2 utkozes)",
+	FCVAR_GAMEDLL );
 
 static void CC_NavPath( const CCommand &args )
 {

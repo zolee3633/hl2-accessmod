@@ -3,14 +3,14 @@
 
 Két mód:
   1. Telepíthető (hordozható) zip a mod/ mappából:
-       python3 tools/package.py --version 0.9.1 --require-binaries
+       python3 tools/package.py --version 0.9.2 --require-binaries
      Eredmény: dist/hl2_accessmod_m0_<verzió>.zip
      A zipben: hl2_accessmod/ modmappa, README.md, SHA256SUMS.txt.
      --require-binaries esetén hibázik, ha hiányzik bármelyik DLL/licenc
      a mod/bin mappából (így nem készül véletlenül üres, nem működő csomag).
 
   2. Forráscsomag (buildelhető, CI workflow-val):
-       python3 tools/package.py --source --version 0.9.1
+       python3 tools/package.py --source --version 0.9.2
      Eredmény: dist/hl2_accessmod_forras_m0_<verzió>.zip
      Nem tartalmaz játékfájlokat, SDK-t és előre fordított DLL-eket.
 """
@@ -155,7 +155,7 @@ def package_source(version: str) -> pathlib.Path:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--version", default="0.9.1")
+    ap.add_argument("--version", default="0.9.2")
     ap.add_argument("--require-binaries", action="store_true")
     ap.add_argument("--source", action="store_true")
     args = ap.parse_args()
