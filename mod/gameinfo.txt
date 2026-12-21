@@ -78,3 +78,5 @@
 		}
 	}
 }
+
+// 0.9.3: magyar szinkron mountok elol, angol hang tartalek.
