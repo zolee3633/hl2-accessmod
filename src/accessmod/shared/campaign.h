@@ -141,4 +141,32 @@ namespace AccessModCampaign
 		default: count = 0; return NULL;
 		}
 	}
+
+	// Teszt-ugrás a következő pályára (0.9.3): egyértelműen
+	// tesztfunkció, nem a normál játékmenet része. A nyitó szakasz
+	// alpályái sorban, utána a fejezetkezdő pályák. Ismeretlen
+	// pályáról a kampány első pályája, az utolsóról üres.
+	inline std::string NextTestMap( const std::string &current )
+	{
+		static const char *kSeq[] = {
+			"d1_trainstation_01", "d1_trainstation_02",
+			"d1_trainstation_03", "d1_trainstation_04",
+			"d1_trainstation_05", "d1_canals_01", "d1_canals_06",
+			"d1_eli_01", "d1_town_01", "d2_coast_01",
+			"d2_coast_09", "d2_prison_02", "d2_prison_06",
+			"d3_c17_02", "d3_c17_09", "d3_citadel_01",
+			"d3_breen_01",
+			"ep1_citadel_00", "ep1_citadel_03", "ep1_c17_00",
+			"ep1_c17_01", "ep1_c17_05",
+			"ep2_outland_01", "ep2_outland_02", "ep2_outland_05",
+			"ep2_outland_06a", "ep2_outland_09", "ep2_outland_11",
+			"ep2_outland_12"
+		};
+		int n = (int)( sizeof( kSeq ) / sizeof( kSeq[0] ) );
+		for ( int i = 0; i < n; ++i )
+			if ( current == kSeq[i] )
+				return i + 1 < n ? kSeq[i + 1] : "";
+		Campaign c = Detect( current.c_str() );
+		return FirstMap( c );
+	}
 }

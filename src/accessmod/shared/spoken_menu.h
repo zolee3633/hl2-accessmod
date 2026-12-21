@@ -51,6 +51,7 @@ namespace AccessModMenu
 		ACTION_KEYS_CONFLICT_CHOICE, // setting = swap / overwrite / cancel
 		ACTION_KEYS_NVDA_CHOICE,     // setting = confirm / cancel
 		ACTION_QUIT,
+		ACTION_TEST_NEXT_MAP, // teszt: ugrás a következő pályára
 	};
 
 	struct Action
@@ -117,7 +118,7 @@ namespace AccessModMenu
 			{
 			case LEVEL_MAIN: return 4;             // Folytatás, Játékválasztás, Beállítások, Kilépés
 			case LEVEL_CAMPAIGN_SELECT: return 4;  // HL2, EP1, EP2, Vissza
-			case LEVEL_CAMPAIGN: return 4;         // Új játék, Fejezetek, Folytatás, Vissza
+			case LEVEL_CAMPAIGN: return 5;         // Új játék, Fejezetek, Folytatás, Teszt-ugrás, Vissza
 			case LEVEL_CHAPTERS:
 			{
 				int n = 0;
@@ -183,7 +184,8 @@ namespace AccessModMenu
 				case 0: return std::string( "Új játék: " ) + AccessModCampaign::NameHu( m_campaign );
 				case 1: return "Fejezetválasztás";
 				case 2: return "Folytatás";
-				case 3: return "Vissza";
+				case 3: return "Teszt: ugrás a következő pályára";
+				case 4: return "Vissza";
 				}
 				break;
 			case LEVEL_CHAPTERS:
@@ -314,6 +316,7 @@ namespace AccessModMenu
 				}
 				else if ( m_index == 1 ) { m_level = LEVEL_CHAPTERS; m_index = 0; }
 				else if ( m_index == 2 ) { a.type = ACTION_CONTINUE; m_open = false; }
+				else if ( m_index == 3 ) { a.type = ACTION_TEST_NEXT_MAP; m_open = false; }
 				else { Back(); }
 				break;
 			case LEVEL_CHAPTERS:

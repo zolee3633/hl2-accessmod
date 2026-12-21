@@ -520,7 +520,43 @@ static ConCommand accessmod_objective( "accessmod_objective", CC_Objective, "Akt
 static void CC_Hint() { AccessModMission::AnnounceHint(); }
 static ConCommand accessmod_hint( "accessmod_hint", CC_Hint, "Fokozatos segítség az aktuális feladathoz" );
 
-static void CC_ObjectiveNext() { AccessModMission::NextStep( true ); }
+static std::string s_currentMap;
+
+// Teszt-ugrás a következő pályára (Shift+F12 vagy menü): egyértelműen
+// tesztfunkció, hogy a jelenetfelismerés és a későbbi szakaszok akkor
+// is tesztelhetők legyenek, ha az odavezetés egy szakaszon elakad.
+static void TestJumpNextMap()
+{
+	std::string next = AccessModCampaign::NextTestMap( s_currentMap );
+	if ( next.empty() )
+	{
+		SpeakIfEnabled( "Teszt-ugrás: ez az utolsó ismert pálya, nincs következő.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	SpeakIfEnabled( "Teszt-ugrás a következő pályára: " + next +
+		". Ez tesztfunkció, nem a normál játékmenet része. Betöltés folyamatban.",
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModLog::Write( "Teszt-ugras: %s -> %s",
+		s_currentMap.c_str(), next.c_str() );
+	char cmd[256];
+	snprintf( cmd, sizeof( cmd ), "map %s", next.c_str() );
+	ExecClientCmd( cmd, true );
+}
+static void CC_TestNextMap() { TestJumpNextMap(); }
+static ConCommand accessmod_test_next_map( "accessmod_test_next_map",
+	CC_TestNextMap, "Teszt: ugrás a következő pályára" );
+
+static void CC_ObjectiveNext()
+{
+	bool shift = g_pInputSystem &&
+		( g_pInputSystem->IsButtonDown( KEY_LSHIFT ) ||
+		  g_pInputSystem->IsButtonDown( KEY_RSHIFT ) );
+	if ( shift )
+		TestJumpNextMap();
+	else
+		AccessModMission::NextStep( true );
+}
 static ConCommand accessmod_objective_next( "accessmod_objective_next", CC_ObjectiveNext, "Következő küldetéslépés (kézi)" );
 
 static void CC_ObjectivePrev() { AccessModMission::PrevStep(); }
@@ -1818,6 +1854,9 @@ static void ExecuteMenuAction( const AccessModMenu::Action &a )
 		ExecClientCmd( cmd, true );
 		break;
 	}
+	case ACTION_TEST_NEXT_MAP:
+		TestJumpNextMap();
+		break;
 	case ACTION_QUIT:
 		SpeakIfEnabled( "Kilépés a játékból.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
@@ -2409,6 +2448,7 @@ void AccessMod_ClientShutdown()
 void AccessMod_ClientLevelInit( const char *pMapName )
 {
 	AccessModLog::Write( "Palya betoltese: %s", pMapName ? pMapName : "?" );
+	s_currentMap = pMapName ? pMapName : "";
 	if ( s_mapWatch.LevelLoaded( pMapName ? pMapName : "" ) )
 		AccessModLog::Write( "Palyabetoltes sikeres: %s", pMapName );
 	s_armor = -1;

@@ -110,6 +110,13 @@ int main()
 	menu.Open();
 	assert( menu.AnnounceText().find( "1/4" ) != std::string::npos );
 
+	// Teszt-ugrás a következő pályára.
+	assert( AccessModCampaign::NextTestMap( "d1_trainstation_01" ) ==
+		"d1_trainstation_02" );
+	assert( AccessModCampaign::NextTestMap( "d1_trainstation_05" ) ==
+		"d1_canals_01" );
+	assert( AccessModCampaign::NextTestMap( "ep2_outland_12" ).empty() );
+
 	printf( "test_campaign_menu: OK\n" );
 	return 0;
 }

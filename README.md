@@ -186,6 +186,13 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   nekimegy valaminek, bemondja: „Nekiütköztél: láda. Szabad út
   balra.” A szkenner új **akadályok** kategóriája a ládákat,
   hordókat, kerítéseket és falrészeket is bemondja magyar névvel.
+- **Teszt-ugrás (0.9.3).** A **Shift+F12** vagy a kampánymenü
+  „Teszt: ugrás a következő pályára” pontja a következő pályára ugrik,
+  bemondással. Egyértelműen tesztfunkció, nem a normál játékmenet
+  része: arra való, hogy a jelenetfelismerés és a későbbi szakaszok
+  akkor is tesztelhetők legyenek, ha az odavezetés elakad. A
+  fejezetválasztás a bemondott menüben: Játékválasztás, kampány,
+  Fejezetválasztás, fejezet kiválasztása Enterrel.
 - Diagnosztikai entitásnapló, amelyből a további pályák lépésadatbázisa
   és az automatikus odavezetés célpontjai készülnek.
 - Teljes naplózás a mod mappájába, hibakereséshez visszaküldhető fájlokkal.
