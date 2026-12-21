@@ -15,6 +15,7 @@
 #include "../shared/targeting.h"
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
+#include "../shared/goal_resolution.h"
 #include "../shared/version.h"
 #include <algorithm>
 #include <cstdlib>
@@ -374,7 +375,8 @@ static bool AccessMod_HasLineOfSight( const Vector &from, const Vector &to,
 
 static void AccessMod_SendPathMessage( CBasePlayer *pPlayer,
 	const std::vector<AccessModNav::Waypoint> &waypoints,
-	const Vector &goal, const std::string &goalNameHu, int source )
+	const Vector &goal, const std::string &goalNameHu, int source,
+	const std::string &detailHu = "" )
 {
 	CSingleUserRecipientFilter filter( pPlayer );
 	filter.MakeReliable();
@@ -385,6 +387,7 @@ static void AccessMod_SendPathMessage( CBasePlayer *pPlayer,
 		WRITE_FLOAT( goal.y );
 		WRITE_FLOAT( goal.z );
 		WRITE_STRING( goalNameHu.c_str() );
+		WRITE_STRING( detailHu.c_str() ); // cel-feloldas indoklasa / diagnosztika
 		for ( size_t i = 0; i < waypoints.size(); ++i )
 		{
 			WRITE_FLOAT( waypoints[i].pos.x );
@@ -651,7 +654,7 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanEntityPath(
 }
 
 void AccessMod_SendNavPath( const Vector &goal,
-	const std::string &goalNameHu )
+	const std::string &goalNameHu, const std::string &detailHu = "" )
 {
 	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
 	if ( !pPlayer )
@@ -683,103 +686,140 @@ void AccessMod_SendNavPath( const Vector &goal,
 		goalNameHu.c_str(), goal.x, goal.y, goal.z, source,
 		nodeCount, linkCount, (int)waypoints.size(),
 		start.x, start.y, start.z );
-	AccessMod_SendPathMessage( pPlayer, waypoints, goal, goalNameHu, source );
+	AccessMod_SendPathMessage( pPlayer, waypoints, goal, goalNameHu, source, detailHu );
 }
 
-// Küldetéscél feloldása entitásból: target_class esetén a legközelebbi
-// élő ilyen entitás (Alyx, Barney, fegyver, ruha...), egyébként a
-// pálya kijárata (trigger_changelevel), landmark vagy ajtó. Így a
-// goto lépéseknek koordináta nélkül is valós céljuk van.
-void AccessMod_SendMissionNav( const std::string &targetClass,
-	const std::string &action, const std::string &stepTitleHu )
+// Küldetéscél feloldása teljes pályás kereséssel (0.9.1).
+// A jelöltlista minden entitást tartalmaz távolságkorlát nélkül; a
+// réteges feloldás (shared/goal_resolution.h) név, név-minta, osztály,
+// alias, akció-kategória, kijárat, landmark és előrefelé eső ajtó
+// sorrendben keres. A jelölteket és az eredményt részletesen naplózzuk,
+// a kliens pedig bemondja, milyen célt találtunk vagy miért nem.
+static std::vector<AccessModGoal::Candidate> AccessMod_CollectCandidates(
+	CBasePlayer *pPlayer )
+{
+	std::vector<AccessModGoal::Candidate> out;
+	Vector start = pPlayer->GetAbsOrigin();
+	QAngle eyeAngles = pPlayer->EyeAngles();
+	for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
+		pEnt = gEntList.NextEnt( pEnt ) )
+	{
+		if ( pEnt == pPlayer || !pEnt->GetClassname() )
+			continue;
+		AccessModGoal::Candidate c;
+		c.id = pEnt->entindex();
+		c.className = pEnt->GetClassname();
+		c.entityName = pEnt->GetEntityName().ToCStr();
+		c.modelName = STRING( pEnt->GetModelName() );
+		Vector center = pEnt->WorldSpaceCenter();
+		Vector origin = pEnt->GetAbsOrigin();
+		// NPC/tárgy célja a lába, trigger/ajtó célja a középpont
+		// vízszintes vetülete a játékos szintjére.
+		Vector goal = origin;
+		if ( c.className == "trigger_changelevel" ||
+			c.className == "info_landmark" ||
+			AccessModScan::IsDoorClass( c.className ) ||
+			c.className == "func_useableladder" ||
+			c.className == "func_ladder" )
+			goal = Vector( center.x, center.y, start.z );
+		c.pos[0] = goal.x; c.pos[1] = goal.y; c.pos[2] = goal.z;
+		c.distanceMeters = start.DistTo( goal ) / 39.37f;
+		Vector delta = goal - start;
+		c.bearingDeg = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
+			- eyeAngles.y;
+		while ( c.bearingDeg > 180.0f ) c.bearingDeg -= 360.0f;
+		while ( c.bearingDeg < -180.0f ) c.bearingDeg += 360.0f;
+		c.health = pEnt->GetHealth();
+		c.owned = pEnt->GetOwnerEntity() != NULL;
+		out.push_back( c );
+	}
+	return out;
+}
+
+static void AccessMod_LogCandidates(
+	const std::vector<AccessModGoal::Candidate> &all,
+	const AccessModGoal::Query &q, const AccessModGoal::Result &r )
+{
+	AccessModLog::Write(
+		"Cel-feloldas keres: lepes=%s action=%s target_class=%s "
+		"target_name=%s jelolt_osszes=%d talalt=%d retege=%d ok=%s",
+		q.stepId.c_str(), q.action.c_str(), q.targetClass.c_str(),
+		q.targetName.c_str(), (int)all.size(), r.found ? 1 : 0,
+		r.tier, r.reasonHu.c_str() );
+	for ( size_t i = 0; i < r.nearest.size(); ++i )
+	{
+		const AccessModGoal::Candidate &c = r.nearest[i];
+		AccessModLog::Write(
+			"Cel-jelolt %d: class=%s nev=%s modell=%s tav_m=%.1f "
+			"irany_fok=%.0f pozicio=%.0f %.0f %.0f egeszseg=%d",
+			(int)i + 1, c.className.c_str(), c.entityName.c_str(),
+			c.modelName.c_str(), c.distanceMeters, c.bearingDeg,
+			c.pos[0], c.pos[1], c.pos[2], c.health );
+	}
+	if ( r.found )
+		AccessModLog::Write(
+			"Cel-feloldas eredmeny: class=%s nev=%s modell=%s tav_m=%.1f "
+			"irany_fok=%.0f pozicio=%.0f %.0f %.0f",
+			r.best.className.c_str(), r.best.entityName.c_str(),
+			r.best.modelName.c_str(), r.best.distanceMeters,
+			r.best.bearingDeg, r.best.pos[0], r.best.pos[1],
+			r.best.pos[2] );
+}
+
+void AccessMod_SendMissionNav( const AccessModGoal::Query &q,
+	bool diagnoseOnly )
 {
 	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
 	if ( !pPlayer )
 		return;
 	Vector start = pPlayer->GetAbsOrigin();
-	CBaseEntity *best = NULL;
-	float bestDist = 0.0f;
-	std::string goalNameHu = stepTitleHu;
-	if ( !targetClass.empty() && targetClass != "-" )
+	std::vector<AccessModGoal::Candidate> all =
+		AccessMod_CollectCandidates( pPlayer );
+	AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+	AccessMod_LogCandidates( all, q, r );
+	std::string nearest = AccessModGoal::NearestSummaryHu( r );
+	if ( diagnoseOnly )
 	{
-		for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
-			pEnt = gEntList.NextEnt( pEnt ) )
+		std::string detail;
+		if ( r.found )
 		{
-			if ( pEnt == pPlayer || !pEnt->GetClassname() ||
-				targetClass != pEnt->GetClassname() )
-				continue;
-			if ( AccessModScan::StartsWithStr( targetClass, "npc_" ) &&
-				pEnt->GetHealth() <= 0 )
-				continue;
-			if ( pEnt->GetOwnerEntity() != NULL )
-				continue; // kézben lévő tárgy nem cél
-			float d = start.DistTo( pEnt->GetAbsOrigin() );
-			if ( !best || d < bestDist )
-			{
-				best = pEnt;
-				bestDist = d;
-			}
+			char buf[1024];
+			snprintf( buf, sizeof( buf ),
+				"Diagnosztika: a küldetéscél feloldható. Talált cél: "
+				"%s, %s alapján. %s",
+				AccessModGoal::DescribeHu( r.best ).c_str(),
+				r.reasonHu.c_str(), nearest.c_str() );
+			detail = buf;
 		}
-		if ( best )
+		else
 		{
-			AccessModScan::Object o;
-			o.className = best->GetClassname();
-			o.entityName = best->GetEntityName().ToCStr();
-			goalNameHu = AccessModScan::NameHu( o );
+			detail = "Diagnosztika: a küldetéscél nem oldható fel: " +
+				r.reasonHu + ". " + nearest +
+				" A részletek az accessmod_server.log fájlban vannak.";
 		}
-	}
-	if ( !best )
-	{
-		const char *exitClasses[] = {
-			"trigger_changelevel", "info_landmark",
-			"func_door", "prop_door_rotating", NULL
-		};
-		for ( int c = 0; exitClasses[c] && !best; ++c )
-		{
-			for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
-				pEnt = gEntList.NextEnt( pEnt ) )
-			{
-				if ( !pEnt->GetClassname() ||
-					std::string( exitClasses[c] ) != pEnt->GetClassname() )
-					continue;
-				float d = start.DistTo( pEnt->WorldSpaceCenter() );
-				if ( !best || d < bestDist )
-				{
-					best = pEnt;
-					bestDist = d;
-				}
-			}
-			if ( best && c == 0 )
-				goalNameHu = "a pálya kijárata";
-			else if ( best && c == 1 )
-				goalNameHu = "a következő szakasz";
-			else if ( best )
-				goalNameHu = "a legközelebbi ajtó";
-		}
-	}
-	if ( !best )
-	{
-		AccessModLog::Write(
-			"Odavezetes cel feloldas SIKERTELEN: class=%s action=%s",
-			targetClass.c_str(), action.c_str() );
 		std::vector<AccessModNav::Waypoint> empty;
-		AccessMod_SendPathMessage( pPlayer, empty, start, goalNameHu, 2 );
+		AccessMod_SendPathMessage( pPlayer, empty, start,
+			"diagnosztika", 3, detail );
 		return;
 	}
-	Vector goal = best->GetAbsOrigin();
-	// Trigger/ajtó középpontja magasabban van; a cél a padló szintje.
-	if ( std::string( best->GetClassname() ) == "trigger_changelevel" ||
-		AccessModScan::IsDoorClass( best->GetClassname() ) )
+	if ( !r.found )
 	{
-		Vector center = best->WorldSpaceCenter();
-		goal = Vector( center.x, center.y, start.z );
+		std::vector<AccessModNav::Waypoint> empty;
+		std::string detail = "Nem találtam célt: " + r.reasonHu + ". " +
+			nearest + " Nyomd meg az I billentyűt a diagnosztikához, "
+			"vagy lépj tovább a feladattal az F12 billentyűvel.";
+		AccessMod_SendPathMessage( pPlayer, empty, start,
+			"a következő feladat célja", 2, detail );
+		return;
 	}
-	AccessModLog::Write(
-		"Odavezetes cel feloldva: class=%s nev=%s cel=%.0f %.0f %.0f "
-		"tavolsag_m=%.1f",
-		best->GetClassname(), best->GetEntityName().ToCStr(),
-		goal.x, goal.y, goal.z, bestDist / 39.37f );
-	AccessMod_SendNavPath( goal, goalNameHu );
+	Vector goal( r.best.pos[0], r.best.pos[1], r.best.pos[2] );
+	std::string goalNameHu = AccessModGoal::NameHu( r.best );
+	char detailBuf[1024];
+	snprintf( detailBuf, sizeof( detailBuf ),
+		"Talált cél: %s, %s alapján.",
+		AccessModGoal::DescribeHu( r.best ).c_str(),
+		r.reasonHu.c_str() );
+	AccessMod_SendNavPath( goal, goalNameHu, detailBuf );
 }
 
 static void CC_NavPath( const CCommand &args )
@@ -794,15 +834,45 @@ static void CC_NavPath( const CCommand &args )
 	AccessMod_SendNavPath( goal, "a kiválasztott cél" );
 }
 
+static AccessModGoal::Query AccessMod_ParseGoalQuery(
+	const CCommand &args )
+{
+	// accessmod_nav_mission <target_class|-> <target_name|-> <action> <step_id|->
+	// Régi alak (0.9.0): <target_class|-> <action>
+	AccessModGoal::Query q;
+	q.targetClass = args.ArgC() > 1 ? args[1] : "-";
+	if ( args.ArgC() > 3 )
+	{
+		q.targetName = args[2];
+		q.action = args[3];
+		q.stepId = args.ArgC() > 4 ? args[4] : "-";
+	}
+	else
+	{
+		q.targetName = "-";
+		q.action = args.ArgC() > 2 ? args[2] : "goto";
+		q.stepId = "-";
+	}
+	return q;
+}
+
 static void CC_NavMission( const CCommand &args )
 {
-	std::string targetClass = args.ArgC() > 1 ? args[1] : "-";
-	std::string action = args.ArgC() > 2 ? args[2] : "goto";
-	AccessMod_SendMissionNav( targetClass, action, "a következő feladat célja" );
+	AccessMod_SendMissionNav( AccessMod_ParseGoalQuery( args ), false );
 }
+
+static void CC_Diagnose( const CCommand &args )
+{
+	AccessMod_SendMissionNav( AccessMod_ParseGoalQuery( args ), true );
+}
+static ConCommand accessmod_diagnose_request( "accessmod_diagnose_request",
+	CC_Diagnose,
+	"Diagnosztika: kozeli entitasok es kuldetescel-feloldas bemondasa",
+	FCVAR_GAMEDLL );
+
 static ConCommand accessmod_nav_mission( "accessmod_nav_mission",
 	CC_NavMission,
-	"Odavezetes a kuldetescelhoz (target_class action), AccessModNavPath uzenet",
+	"Odavezetes a kuldetescelhoz (target_class target_name action step_id), AccessModNavPath uzenet",
 	FCVAR_GAMEDLL );
 static ConCommand accessmod_nav_path( "accessmod_nav_path", CC_NavPath,
 	"Utvonaltervezes az odavezetes celjahoz (x y z), AccessModNavPath uzenet",

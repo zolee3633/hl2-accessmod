@@ -88,6 +88,8 @@ namespace AccessModKeys
 			{ "accessmod_scan_filter",    "Szkenner kategóriaszűrő váltása", "AccessMod", "N" },
 			{ "accessmod_nav_toggle",     "Automatikus odavezetés indítása / leállítása", "AccessMod", "G" },
 			{ "accessmod_nav_stop",       "Automatikus odavezetés leállítása", "AccessMod", "" },
+			{ "accessmod_context_action", "Kontextus-akció: rész-lépésekben segít (Shift: diagnosztika)", "AccessMod", "B" },
+			{ "accessmod_diagnose",       "Diagnosztika: közeli entitások és célfeloldás", "AccessMod", "I" },
 		};
 		count = (int)( sizeof( kActions ) / sizeof( kActions[0] ) );
 		return kActions;

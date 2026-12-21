@@ -1,0 +1,145 @@
+// Célfeloldás és akciósegítség egységtesztje (0.9.1).
+// Futtatás: g++ -std=c++11 -I src/accessmod/shared tests/test_goal_action.cpp -o /tmp/test_goal_action && /tmp/test_goal_action
+#include <cassert>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "goal_resolution.h"
+#include "action_assist.h"
+
+static bool Contains( const std::string &t, const char *p )
+{
+	return t.find( p ) != std::string::npos;
+}
+
+static AccessModGoal::Candidate Cand( const char *cls, const char *name,
+	float dist, float bearing, const char *model = "", int health = 100 )
+{
+	AccessModGoal::Candidate c;
+	c.className = cls;
+	c.entityName = name;
+	c.modelName = model;
+	c.distanceMeters = dist;
+	c.bearingDeg = bearing;
+	c.health = health;
+	c.pos[0] = dist * 39.37f;
+	return c;
+}
+
+int main()
+{
+	// Joker-egyezés kis/nagybetűtől függetlenül.
+	assert( AccessModGoal::WildcardMatch( "*alyx*", "NPC_Alyx_01" ) );
+	assert( AccessModGoal::WildcardMatch( "train_door_?", "train_door_3" ) );
+	assert( !AccessModGoal::WildcardMatch( "*barney*", "alyx" ) );
+
+	// d1_trainstation_01: vonatról leszállás - előttünk lévő utas
+	// nyer a mögöttünk lévő közelebbi utassal szemben.
+	{
+		std::vector<AccessModGoal::Candidate> all;
+		all.push_back( Cand( "npc_citizen", "citizen_behind", 2, 170 ) );
+		all.push_back( Cand( "npc_citizen", "citizen_ahead", 8, 10 ) );
+		all.push_back( Cand( "prop_door_rotating", "old_door", 3, 180 ) );
+		AccessModGoal::Query q;
+		q.targetClass = "npc_citizen"; q.targetName = "-";
+		q.action = "goto"; q.stepId = "trainstation01_szallj_le";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.entityName == "citizen_ahead" );
+		assert( Contains( r.reasonHu, "típusa" ) );
+		assert( !r.nearest.empty() );
+	}
+
+	// Név-minta és alias (ladder, crate modell alapján).
+	{
+		std::vector<AccessModGoal::Candidate> all;
+		all.push_back( Cand( "func_useableladder", "storage_ladder", 12, 0 ) );
+		all.push_back( Cand( "prop_physics", "crate1", 5, 20,
+			"models/props_junk/wood_crate001a.mdl" ) );
+		all.push_back( Cand( "prop_physics", "barrel1", 3, 0,
+			"models/props_c17/oildrum001.mdl" ) );
+		AccessModGoal::Query q;
+		q.targetClass = "ladder"; q.targetName = "*ladder*";
+		q.action = "puzzle"; q.stepId = "trainstation01_raktar_ablak";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.className == "func_useableladder" );
+		q.targetClass = "crate"; q.targetName = "-";
+		r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.entityName == "crate1" );
+	}
+
+	// Tartalék: kijárat előrefelé, nem a mögöttes ajtó; távoli cél is
+	// megtalálható (nincs távolságkorlát).
+	{
+		std::vector<AccessModGoal::Candidate> all;
+		all.push_back( Cand( "prop_door_rotating", "behind", 2, 180 ) );
+		all.push_back( Cand( "trigger_changelevel", "exit", 150, 5 ) );
+		AccessModGoal::Query q;
+		q.targetClass = "-"; q.targetName = "-"; q.action = "goto";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.className == "trigger_changelevel" );
+		assert( Contains( AccessModGoal::DescribeHu( r.best ),
+			"kijárata" ) );
+	}
+
+	// Halott NPC és kézben lévő tárgy nem cél; üres pálya: indoklás.
+	{
+		std::vector<AccessModGoal::Candidate> all;
+		all.push_back( Cand( "npc_barney", "barney", 5, 0, "", 0 ) );
+		AccessModGoal::Candidate held =
+			Cand( "weapon_physcannon", "gun", 1, 0 );
+		held.owned = true;
+		all.push_back( held );
+		AccessModGoal::Query q;
+		q.targetClass = "npc_barney"; q.action = "follow";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( !r.found );
+		assert( Contains( r.reasonHu, "nem találtam" ) );
+	}
+
+	// Szkriptelt akciósor: raktár/ablak létra->láda->ugrás->leugrás.
+	{
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			"trainstation01_raktar_ablak", "puzzle", "ladder", "-",
+			"Ki az ablakon a raktárból" );
+		assert( seq.scripted );
+		assert( seq.phases.size() >= 10 );
+		assert( seq.phases[0].kind == AccessModAction::PHASE_NAV );
+		bool hasJump = false, hasDown = false, hasGrab = false;
+		for ( size_t i = 0; i < seq.phases.size(); ++i )
+		{
+			hasJump |= seq.phases[i].kind ==
+				AccessModAction::PHASE_JUMP_FORWARD;
+			hasDown |= seq.phases[i].kind ==
+				AccessModAction::PHASE_JUMP_DOWN;
+			hasGrab |= seq.phases[i].kind ==
+				AccessModAction::PHASE_GRAB;
+		}
+		assert( hasJump && hasDown && hasGrab );
+
+		AccessModAction::Runner runner;
+		std::string msg = runner.Start( seq, 0.0 );
+		assert( Contains( msg, "Akciósegítség indul" ) );
+		assert( runner.WaitingNav() );
+		msg = runner.NavArrived( 5.0 );
+		assert( Contains( msg, "rész-lépés" ) );
+		// Időzített mászás fázis lejár.
+		msg = runner.Update( 9.0 );
+		assert( Contains( msg, "ládához" ) );
+		// B újranyomása ugrik.
+		msg = runner.Skip( 10.0 );
+		assert( Contains( msg, "megfogása" ) );
+		assert( Contains( runner.Stop(), "leállítva" ) );
+	}
+
+	// Általános sor use lépéshez és sikátor szkript.
+	{
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			"ismeretlen", "use", "func_button", "-", "Kapcsoló" );
+		assert( !seq.scripted && seq.phases.size() == 2 );
+		seq = AccessModAction::Build( "trainstation02_sikátor",
+			"puzzle", "-", "-", "Sikátor" );
+		assert( seq.scripted );
+	}
+	printf( "test_goal_action: OK\n" );
+	return 0;
+}

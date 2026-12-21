@@ -59,10 +59,10 @@ int main()
 		assert( Contains( msg, "Életerő bemondása" ) );
 		assert( Contains( msg, "H billentyű" ) );
 		assert( Contains( msg, "Nyomd meg az új billentyűt" ) );
-		msg = s.FeedKey( "b" ); // B szabad (G az odavezetésé)
+		msg = s.FeedKey( "p" ); // P szabad (B a kontextus-akcióé, G az odavezetésé)
 		assert( s.GetState() == RebindSession::STATE_DONE );
-		assert( layout.KeyFor( health ) == "B" );
-		assert( Contains( msg, "B billentyű" ) );
+		assert( layout.KeyFor( health ) == "P" );
+		assert( Contains( msg, "P billentyű" ) );
 	}
 
 	// Escape megszakít, a kiosztás nem változik.
@@ -71,14 +71,14 @@ int main()
 		s.Begin( &layout, health );
 		s.FeedKey( "ESCAPE" );
 		assert( s.GetState() == RebindSession::STATE_CANCELED );
-		assert( layout.KeyFor( health ) == "B" );
+		assert( layout.KeyFor( health ) == "P" );
 	}
 
 	// Ugyanaz a billentyű: nincs változás, de visszajelzés van.
 	{
 		RebindSession s;
 		s.Begin( &layout, health );
-		std::string msg = s.FeedKey( "B" );
+		std::string msg = s.FeedKey( "P" );
 		assert( s.GetState() == RebindSession::STATE_DONE );
 		assert( Contains( msg, "már" ) );
 	}
@@ -87,14 +87,14 @@ int main()
 	{
 		RebindSession s;
 		s.Begin( &layout, fwd ); // W
-		std::string msg = s.FeedKey( "B" ); // az életerőé
+		std::string msg = s.FeedKey( "P" ); // az életerőé
 		assert( s.GetState() == RebindSession::STATE_CONFLICT );
 		assert( s.OtherAction() == health );
 		assert( Contains( msg, "Ütközés" ) );
 		assert( Contains( msg, "Életerő bemondása" ) );
 		msg = s.ResolveConflict( RebindSession::CHOICE_SWAP );
 		assert( s.GetState() == RebindSession::STATE_DONE );
-		assert( layout.KeyFor( fwd ) == "B" );
+		assert( layout.KeyFor( fwd ) == "P" );
 		assert( layout.KeyFor( health ) == "W" );
 		assert( Contains( msg, "Csere kész" ) );
 	}

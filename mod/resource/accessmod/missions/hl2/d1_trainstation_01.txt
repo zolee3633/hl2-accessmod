@@ -41,6 +41,7 @@
 		"hint2"			"Menj előre, amerre az utasok mennek; a vonat ajtaja a kocsi végén nyílik."
 		"hint3"			"Haladj előre a kocsiban, amíg ki nem érsz a peronra. Ha falba ütközöl, fordulj kissé, és próbáld újra. A peronon nyomd meg az F12-t."
 		"action"		"goto"
+		"target_class"	"npc_citizen"
 		"combat"		"0"
 	}
 
@@ -53,6 +54,7 @@
 		"hint2"			"Haladj előre a csarnokban; Breen hangja a képernyő felől szól, a kapuk azon túl vannak."
 		"hint3"			"Menj előre, amíg forgókapuhoz nem érsz. Ha elakadsz, az F7 megismétli a feladatot, az F8 egyre részletesebb segítséget ad. A kapunál nyomd meg az F12-t."
 		"action"		"goto"
+		"target_class"	"npc_citizen"
 		"combat"		"0"
 	}
 
@@ -91,6 +93,7 @@
 		"hint2"			"Mássz fel a létrán a párkányra, tegyél egy ládát az ablak alá, és ugorj fel rá."
 		"hint3"			"Menj át az oldalsó ajtón, mássz fel a létrán. Vedd fel az egyik faládát a használat billentyűvel, vidd az ablak alá, és engedd el. Ugorj fel a ládára, majd az ablakpárkányra, és ereszkedj le a túloldalon lévő ládára. Fordulj jobbra, nyisd ki az ajtót, és menj át rajta: ott töltődik a következő pálya."
 		"action"		"puzzle"
+		"target_class"	"ladder"
 		"combat"		"0"
 	}
 }

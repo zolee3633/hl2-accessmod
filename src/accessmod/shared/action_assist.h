@@ -1,0 +1,374 @@
+// Kontextus-akciósegítség motorfüggetlen logikája (0.9.1).
+//
+// Kérdés: „Bonyolultabb feladatot, mint felugrani a ládára, megfogni,
+// leugrani róla, hogyan fogok tudni megcsinálni?” Válasz: egy
+// akcióbillentyű (alapból B) a küldetéslépéshez tartozó rész-lépések
+// sorát hajtja végre, minden rész-lépést bemondva: odavezetés a
+// tárgyhoz, szembefordulás, használat, ugrás a ládára, leugrás,
+// létra, gravitációs fegyveres megfogás.
+//
+// Őszinte határok:
+//  - Szkriptelt: a d1_trainstation_01..05 ismert puzzle/climb/use
+//    lépéseihez kézzel írt akciósor tartozik (létra -> láda -> ablak,
+//    kerítés átmászása ládákkal, deszkák, ablak, HEV ruha).
+//  - Általános: minden más lépésnél a rendszer az akció típusa és a
+//    közeli objektum alapján állít össze sort (odavezetés + használat,
+//    ládaugrás, létra, megfogás). Ez nem tudja garantálni, hogy egy
+//    ismeretlen pálya fejtörője megoldódik; elakadáskor bemondja, hol
+//    tart, és a B újranyomása a következő rész-lépésre ugrik.
+#pragma once
+#include <string>
+#include <vector>
+
+namespace AccessModAction
+{
+	enum PhaseKind
+	{
+		PHASE_NAV = 0,     // odavezetés célhoz (targetClass/targetName)
+		PHASE_USE,         // szembefordulás + használat (E)
+		PHASE_JUMP_FORWARD,// ugrás előre (ládára, párkányra)
+		PHASE_JUMP_DOWN,   // leugrás előre (ládáról, ablakból)
+		PHASE_CROUCH_JUMP, // guggolva ugrás (ablak, szűk átjáró)
+		PHASE_CLIMB,       // létra: használat + előre mászás
+		PHASE_GRAB,        // tárgy megfogása (E vagy gravity gun jobb gomb)
+		PHASE_DROP,        // tárgy elengedése (E)
+		PHASE_PULL,        // gravity gun: tárgy magadhoz húzása
+		PHASE_WAIT,        // várakozás (jelenet, ajtónyitás)
+		PHASE_ANNOUNCE     // csak bemondás
+	};
+
+	struct Phase
+	{
+		int kind;
+		std::string targetClass; // PHASE_NAV célja, "-" ha nincs
+		std::string targetName;  // név vagy minta, "-" ha nincs
+		std::string announceHu;  // rész-lépés bemondása induláskor
+		double duration;         // időzített fázis hossza másodpercben
+		Phase() : kind( PHASE_ANNOUNCE ), targetClass( "-" ),
+			targetName( "-" ), duration( 0.0 ) {}
+		Phase( int k, const std::string &announce, double dur = 0.0,
+			const std::string &cls = "-", const std::string &name = "-" )
+			: kind( k ), targetClass( cls ), targetName( name ),
+			  announceHu( announce ), duration( dur ) {}
+	};
+
+	struct Sequence
+	{
+		std::string titleHu;
+		bool scripted; // kézzel írt sor az adott lépéshez
+		std::vector<Phase> phases;
+		Sequence() : scripted( false ) {}
+	};
+
+	inline Phase Nav( const std::string &cls, const std::string &announce,
+		const std::string &name = "-" )
+	{
+		return Phase( PHASE_NAV, announce, 0.0, cls, name );
+	}
+
+	// Szkriptelt sorok a HL2 nyitó szakasz lépéseihez, lépés-id alapján.
+	inline bool ScriptedForStep( const std::string &stepId, Sequence &out )
+	{
+		out.scripted = true;
+		if ( stepId == "trainstation01_raktar_ablak" )
+		{
+			out.titleHu = "Ki az ablakon a raktárból";
+			out.phases.push_back( Nav( "ladder",
+				"Először a létrához vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_CLIMB,
+				"Létra. Mászás a párkányra.", 3.5 ) );
+			out.phases.push_back( Nav( "crate",
+				"Fent vagy. Most egy ládához vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_GRAB,
+				"Láda megfogása a használat billentyűvel.", 0.6 ) );
+			out.phases.push_back( Nav( "exit",
+				"Ládával a kijárat, az ablak felé vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_DROP,
+				"Láda letétele az ablak alá.", 0.6 ) );
+			out.phases.push_back( Phase( PHASE_JUMP_FORWARD,
+				"Ugrás fel a ládára.", 0.9 ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Fent vagy a ládán. Most az ablakpárkány következik." ) );
+			out.phases.push_back( Phase( PHASE_CROUCH_JUMP,
+				"Guggolva ugrás az ablakon át.", 1.0 ) );
+			out.phases.push_back( Phase( PHASE_JUMP_DOWN,
+				"Leugrás a túloldalon.", 0.9 ) );
+			out.phases.push_back( Nav( "door",
+				"Lent vagy. Az ajtóhoz vezetlek, ott töltődik a "
+				"következő pálya." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Ajtó kinyitása.", 0.8 ) );
+			return true;
+		}
+		if ( stepId == "trainstation02_sikátor" ||
+			stepId == "trainstation02_sikator" )
+		{
+			out.titleHu = "A sikátor és a kerítés";
+			out.phases.push_back( Nav( "crate",
+				"Egy ládához vezetlek a kerítésnél." ) );
+			out.phases.push_back( Phase( PHASE_JUMP_FORWARD,
+				"Ugrás fel a ládára.", 0.9 ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Fent vagy a ládán." ) );
+			out.phases.push_back( Phase( PHASE_JUMP_FORWARD,
+				"Ugrás tovább, át a kerítésen.", 0.9 ) );
+			out.phases.push_back( Phase( PHASE_JUMP_DOWN,
+				"Leugrás a túloldalon.", 0.9 ) );
+			out.phases.push_back( Nav( "exit",
+				"A következő szakasz felé vezetlek." ) );
+			return true;
+		}
+		if ( stepId == "trainstation02_doboz" )
+		{
+			out.titleHu = "A dobozos rendőr";
+			out.phases.push_back( Nav( "npc_metropolice",
+				"A rendőrhöz vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Vedd fel a dobozt a használat billentyűvel, és dobd "
+				"a kukába. Ha nem teszed, a rendőr megüt a "
+				"sokkolóbottal, de továbbmehetsz." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Doboz felvétele vagy használat.", 0.8 ) );
+			return true;
+		}
+		if ( stepId == "trainstation04_deszkak" )
+		{
+			out.titleHu = "Át a deszkákon";
+			out.phases.push_back( Nav( "exit",
+				"A deszkák túloldala felé vezetlek, lassan, "
+				"egyenesen haladva." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Átértél a deszkákon, vagy elakadtál. B billentyűvel "
+				"újrapróbálhatod, G billentyűvel odavezetést kérhetsz." ) );
+			return true;
+		}
+		if ( stepId == "trainstation04_ablak" )
+		{
+			out.titleHu = "Be az ablakon";
+			out.phases.push_back( Nav( "exit",
+				"Az ablak felé vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_CROUCH_JUMP,
+				"Guggolva ugrás be az ablakon.", 1.0 ) );
+			out.phases.push_back( Phase( PHASE_JUMP_DOWN,
+				"Leugrás a szobába.", 0.9 ) );
+			return true;
+		}
+		if ( stepId == "trainstation05_hev" )
+		{
+			out.titleHu = "Vedd fel a HEV ruhát";
+			out.phases.push_back( Nav( "item_suit",
+				"A védőruhához vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Védőruha felvétele.", 1.0 ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"HEV ruha felvéve. Az F6 billentyű bemondja az "
+				"életerőt és a páncélt." ) );
+			return true;
+		}
+		if ( stepId == "trainstation05_teleport_elokeszites" )
+		{
+			out.titleHu = "A teleport előkészítése";
+			out.phases.push_back( Nav( "npc_alyx",
+				"Alyxhoz vezetlek a laborban." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Kövesd Alyx és Kleiner utasításait. A teleport "
+				"jelenetét a mod külön jelzi." ) );
+			return true;
+		}
+		out.scripted = false;
+		return false;
+	}
+
+	// Általános sor az akció típusa alapján, ha nincs szkriptelt sor.
+	inline Sequence GenericForAction( const std::string &action,
+		const std::string &targetClass, const std::string &targetName,
+		const std::string &stepTitleHu )
+	{
+		Sequence s;
+		s.scripted = false;
+		s.titleHu = stepTitleHu.empty() ? "Akciósegítség" : stepTitleHu;
+		std::string cls = targetClass.empty() ? "-" : targetClass;
+		std::string name = targetName.empty() ? "-" : targetName;
+		if ( action == "puzzle" || action == "climb" )
+		{
+			s.phases.push_back( Nav( cls == "-" ? "ladder" : cls,
+				"A fejtörő első pontjához, létrához vagy ládához "
+				"vezetlek.", name ) );
+			s.phases.push_back( Phase( PHASE_CLIMB,
+				"Mászás vagy felugrás próbája.", 2.5 ) );
+			s.phases.push_back( Phase( PHASE_JUMP_FORWARD,
+				"Ugrás előre a következő pontra.", 0.9 ) );
+			s.phases.push_back( Phase( PHASE_JUMP_DOWN,
+				"Leugrás a túloldalon.", 0.9 ) );
+			s.phases.push_back( Nav( "exit",
+				"A következő szakasz felé vezetlek." ) );
+		}
+		else if ( action == "use" )
+		{
+			s.phases.push_back( Nav( cls,
+				"A használható célhoz vezetlek.", name ) );
+			s.phases.push_back( Phase( PHASE_USE,
+				"Szembefordulás és használat.", 0.8 ) );
+		}
+		else if ( action == "follow" )
+		{
+			s.phases.push_back( Nav( cls,
+				"Akit követned kell, hozzá vezetlek.", name ) );
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Mellette vagy. Ha továbbindul, a G billentyűvel "
+				"követheted." ) );
+		}
+		else if ( action == "wait" )
+		{
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Ez jelenet vagy várakozás: nincs teendőd. A jelenet "
+				"végén az F7 bemondja az új feladatot." ) );
+		}
+		else if ( action == "combat" )
+		{
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Harc következik. A T billentyű célpontot rögzít, a "
+				"K billentyű a harcsegítség fokozatát váltja." ) );
+		}
+		else // goto és minden más
+		{
+			s.phases.push_back( Nav( cls,
+				"A következő szakasz felé vezetlek.", name ) );
+			s.phases.push_back( Phase( PHASE_USE,
+				"Ha ajtó van előtted, megpróbálom kinyitni.", 0.8 ) );
+		}
+		return s;
+	}
+
+	inline Sequence Build( const std::string &stepId,
+		const std::string &action, const std::string &targetClass,
+		const std::string &targetName, const std::string &stepTitleHu )
+	{
+		Sequence s;
+		if ( ScriptedForStep( stepId, s ) )
+			return s;
+		return GenericForAction( action, targetClass, targetName,
+			stepTitleHu );
+	}
+
+	// Sor végrehajtása: a kliens képkockánként Update()-et hív;
+	// PHASE_NAV esetén odavezetést indít és NavArrived()/NavFailed()
+	// hívással jelzi vissza az eredményt. B újranyomása = Skip().
+	class Runner
+	{
+	public:
+		Runner() : m_active( false ), m_index( 0 ), m_phaseSince( 0.0 ),
+			m_waitingNav( false ) {}
+
+		bool IsActive() const { return m_active; }
+		bool WaitingNav() const { return m_waitingNav; }
+		size_t Index() const { return m_index; }
+		size_t Count() const { return m_seq.phases.size(); }
+		const Sequence &Seq() const { return m_seq; }
+
+		std::string Start( const Sequence &seq, double now )
+		{
+			m_seq = seq;
+			m_active = !seq.phases.empty();
+			m_index = 0;
+			m_phaseSince = now;
+			m_waitingNav = m_active &&
+				seq.phases[0].kind == PHASE_NAV;
+			if ( !m_active )
+				return "Ehhez a feladathoz nincs akciósor.";
+			char buf[1024];
+			snprintf( buf, sizeof( buf ),
+				"Akciósegítség indul: %s. %d rész-lépés%s. "
+				"B billentyű: következő rész-lépés, G billentyű: "
+				"leállítás. %s",
+				seq.titleHu.c_str(), (int)seq.phases.size(),
+				seq.scripted ? ", szkriptelt sor" : ", általános sor",
+				seq.phases[0].announceHu.c_str() );
+			return buf;
+		}
+
+		const Phase *Current() const
+		{
+			if ( !m_active || m_index >= m_seq.phases.size() )
+				return NULL;
+			return &m_seq.phases[m_index];
+		}
+
+		// Időzített fázis lejárt-e; ha igen, lép és bemondást ad.
+		std::string Update( double now )
+		{
+			const Phase *p = Current();
+			if ( !p || m_waitingNav )
+				return "";
+			if ( p->kind == PHASE_ANNOUNCE )
+				return Advance( now );
+			if ( p->duration > 0.0 && now - m_phaseSince >= p->duration )
+				return Advance( now );
+			return "";
+		}
+
+		std::string NavArrived( double now )
+		{
+			if ( !m_active || !m_waitingNav )
+				return "";
+			m_waitingNav = false;
+			return Advance( now );
+		}
+
+		std::string NavFailed( double now )
+		{
+			if ( !m_active || !m_waitingNav )
+				return "";
+			m_waitingNav = false;
+			std::string msg = Advance( now );
+			return "Az odavezetés ehhez a rész-lépéshez nem sikerült, "
+				"a következő rész-lépéssel próbálkozom. " + msg;
+		}
+
+		// B újranyomása: ugrás a következő rész-lépésre.
+		std::string Skip( double now )
+		{
+			if ( !m_active )
+				return "";
+			m_waitingNav = false;
+			return Advance( now );
+		}
+
+		std::string Stop()
+		{
+			if ( !m_active )
+				return "";
+			m_active = false;
+			m_waitingNav = false;
+			return "Akciósegítség leállítva.";
+		}
+
+	private:
+		std::string Advance( double now )
+		{
+			++m_index;
+			m_phaseSince = now;
+			if ( m_index >= m_seq.phases.size() )
+			{
+				m_active = false;
+				m_waitingNav = false;
+				return "Akciósor vége: " + m_seq.titleHu +
+					". Az F7 billentyű bemondja az aktuális feladatot, "
+					"a G billentyű odavezetést indít.";
+			}
+			const Phase &p = m_seq.phases[m_index];
+			m_waitingNav = p.kind == PHASE_NAV;
+			char buf[1024];
+			snprintf( buf, sizeof( buf ), "%d. rész-lépés a %d-ból. %s",
+				(int)m_index + 1, (int)m_seq.phases.size(),
+				p.announceHu.c_str() );
+			return buf;
+		}
+
+		Sequence m_seq;
+		bool m_active;
+		size_t m_index;
+		double m_phaseSince;
+		bool m_waitingNav;
+	};
+}

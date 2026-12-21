@@ -14,6 +14,7 @@
 #include "../shared/targeting.h"
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
+#include "../shared/action_assist.h"
 #include "../shared/version.h"
 #include "c_baseplayer.h"
 #include "c_basecombatweapon.h"
@@ -651,6 +652,11 @@ static bool s_navFollowWaitingAnnounced = false;
 static float s_navLastLog = 0.0f;
 static float s_navLastFrameTime = 0.0f;
 static std::string s_navStepId; // melyik kuldeteslepeshez indult az odavezetes
+static AccessModAction::Runner s_actionRunner;
+static bool s_actionDuckHeld = false;
+static bool s_actionAttack2Held = false;
+static float s_actionPhaseStarted = 0.0f;
+static bool s_actionUseSent = false;
 
 static void SetHeldCommand( bool want, bool &held, const char *onCmd,
 	const char *offCmd )
@@ -669,6 +675,8 @@ static void StopNavMovement()
 	SetHeldCommand( false, s_navJumpHeld, "+jump", "-jump" );
 	SetHeldCommand( false, s_navUseHeld, "+use", "-use" );
 	SetHeldCommand( false, s_navWalkHeld, "+walk", "-walk" );
+	SetHeldCommand( false, s_actionDuckHeld, "+duck", "-duck" );
+	SetHeldCommand( false, s_actionAttack2Held, "+attack2", "-attack2" );
 }
 
 static void RequestScan( int pendingAction )
@@ -703,6 +711,24 @@ static void StartNavTo( const AccessModNav::Vec3 &goalPos,
 	AccessModLog::Write( "Odavezetes inditas: cel=%s pozicio=%.0f %.0f %.0f",
 		goalNameHu.c_str(), goalPos.x, goalPos.y, goalPos.z );
 }
+
+// Szerveroldali teljes pályás célfeloldás kérése (0.9.1): a
+// target_name és a lépés-id is átmegy, a szerver rétegesen keres és
+// bemondható indoklást küld vissza.
+static void RequestMissionNav( const std::string &targetClass,
+	const std::string &targetName, const std::string &action,
+	const std::string &stepId )
+{
+	char cmd[512];
+	snprintf( cmd, sizeof( cmd ), "accessmod_nav_mission %s %s %s %s",
+		targetClass.empty() ? "-" : targetClass.c_str(),
+		targetName.empty() ? "-" : targetName.c_str(),
+		action.empty() ? "goto" : action.c_str(),
+		stepId.empty() ? "-" : stepId.c_str() );
+	ExecClientCmd( cmd, true );
+}
+
+static void StartActionPhase( float now );
 
 static void __MsgFunc_AccessModScan( bf_read &msg )
 {
@@ -766,11 +792,10 @@ static void __MsgFunc_AccessModScan( bf_read &msg )
 		// 5 = kovetes-frissites mozgó celnal, pl. Alyx).
 		const AccessModScan::Object *objective = NULL;
 		for ( size_t i = 0; i < snapshot.size(); ++i )
-			if ( snapshot[i].missionObjective )
-			{
+			if ( snapshot[i].missionObjective &&
+				( !objective ||
+				  snapshot[i].distanceMeters < objective->distanceMeters ) )
 				objective = &snapshot[i];
-				break;
-			}
 		if ( objective )
 		{
 			std::string name = AccessModScan::NameHu( *objective );
@@ -803,15 +828,12 @@ static void __MsgFunc_AccessModScan( bf_read &msg )
 			// (kijarat/landmark/ajto), hogy G soha ne legyen csendes.
 			const AccessModMissionStep *st =
 				AccessModMission::CurrentStep();
-			char cmd[256];
-			snprintf( cmd, sizeof( cmd ), "accessmod_nav_mission %s %s",
-				st && !st->targetClass.empty()
-					? st->targetClass.c_str() : "-",
-				st && !st->action.empty() ? st->action.c_str() : "goto" );
-			SpeakIfEnabled( "A küldetéscélt keresem a pályán, "
+			SpeakIfEnabled( "A küldetéscélt keresem a teljes pályán, "
 				"útvonal tervezése.",
 				AccessModSpeechQueue::PRIO_RESPONSE, true );
-			ExecClientCmd( cmd, true );
+			RequestMissionNav( st ? st->targetClass : "-",
+				st ? st->targetName : "-",
+				st ? st->action : "goto", st ? st->id : "-" );
 		}
 	}
 }
@@ -826,6 +848,8 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 	goalPos.z = msg.ReadFloat();
 	char goalName[256];
 	msg.ReadString( goalName, sizeof( goalName ) );
+	char detail[1024];
+	msg.ReadString( detail, sizeof( detail ) );
 	std::vector<AccessModNav::Waypoint> path;
 	for ( int i = 0; i < count; ++i )
 	{
@@ -844,18 +868,38 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 		playerPos = AccessModNav::Vec3( o.x, o.y, o.z );
 	}
 	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( source == 3 )
+	{
+		// Diagnosztika: csak bemondás, mozgás nem indul.
+		SpeakIfEnabled( detail[0] ? detail
+			: "Diagnosztika: nincs adat.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Diagnosztika: %s", detail );
+		return;
+	}
+	if ( detail[0] )
+		SpeakIfEnabled( detail, AccessModSpeechQueue::PRIO_STATUS, false );
 	// Kuldetescel-feloldasnal a szerver mondja meg a celt: ilyenkor a
 	// kliens meg nem tervezett, most inditjuk az odavezetest.
 	if ( !s_nav.IsActive() )
 	{
 		if ( path.empty() )
 		{
-			SpeakIfEnabled( "Nem találtam elérhető célt ezen a pályán, "
-				"ezért az odavezetés nem indul. A V billentyűvel nézd át "
-				"a környezetet, vagy lépj tovább a feladattal az F12 "
-				"billentyűvel.",
-				AccessModSpeechQueue::PRIO_RESPONSE, true );
-			AccessModLog::Write( "Odavezetes: szerver nem talalt celt." );
+			if ( !detail[0] )
+				SpeakIfEnabled( "Nem találtam elérhető célt ezen a pályán, "
+					"ezért az odavezetés nem indul. Az I billentyű "
+					"diagnosztikát mond, az F12 tovább lép a feladattal.",
+					AccessModSpeechQueue::PRIO_RESPONSE, true );
+			AccessModLog::Write( "Odavezetes: szerver nem talalt celt: %s",
+				detail );
+			if ( s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
+			{
+				std::string msg = s_actionRunner.NavFailed( now );
+				if ( !msg.empty() )
+					SpeakIfEnabled( msg,
+						AccessModSpeechQueue::PRIO_RESPONSE, false );
+				StartActionPhase( now );
+			}
 			return;
 		}
 		std::string name = goalName[0] ? goalName
@@ -886,11 +930,102 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 		(int)path.size(), source, goalName );
 }
 
+// --- Kontextus-akciósegítség (B billentyű) -------------------------------
+// Rész-lépések sorát hajtja végre bemondással: odavezetés, használat,
+// ugrás ládára, leugrás, létra, megfogás. A sor szkriptelt a nyitó
+// szakasz puzzle lépéseihez, egyébként általános (shared/action_assist.h).
+static void StartActionPhase( float now )
+{
+	const AccessModAction::Phase *phase = s_actionRunner.Current();
+	s_actionPhaseStarted = now;
+	s_actionUseSent = false;
+	StopNavMovement();
+	if ( !phase )
+		return;
+	AccessModLog::Write( "Akciosegitseg fazis: %d/%d kind=%d cel=%s/%s",
+		(int)s_actionRunner.Index() + 1, (int)s_actionRunner.Count(),
+		phase->kind, phase->targetClass.c_str(),
+		phase->targetName.c_str() );
+	if ( phase->kind == AccessModAction::PHASE_NAV )
+	{
+		const AccessModMissionStep *step =
+			AccessModMission::CurrentStep();
+		s_navStepId = step ? step->id : "";
+		s_navFollow = false;
+		RequestMissionNav( phase->targetClass, phase->targetName,
+			step ? step->action : "goto", step ? step->id : "-" );
+	}
+}
+
+static void UpdateActionAssist( float now )
+{
+	if ( !s_actionRunner.IsActive() || s_actionRunner.WaitingNav() )
+		return;
+	if ( AccessModSceneGuide::GuidancePaused() )
+	{
+		StopNavMovement();
+		return;
+	}
+	const AccessModAction::Phase *phase = s_actionRunner.Current();
+	if ( !phase )
+		return;
+	float elapsed = now - s_actionPhaseStarted;
+	switch ( phase->kind )
+	{
+	case AccessModAction::PHASE_USE:
+	case AccessModAction::PHASE_GRAB:
+	case AccessModAction::PHASE_DROP:
+		if ( !s_actionUseSent )
+		{
+			SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
+			s_navUseSince = now;
+			s_actionUseSent = true;
+		}
+		break;
+	case AccessModAction::PHASE_CLIMB:
+		if ( !s_actionUseSent )
+		{
+			SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
+			s_navUseSince = now;
+			s_actionUseSent = true;
+		}
+		SetHeldCommand( true, s_navForwardHeld, "+forward", "-forward" );
+		break;
+	case AccessModAction::PHASE_JUMP_FORWARD:
+	case AccessModAction::PHASE_JUMP_DOWN:
+		SetHeldCommand( true, s_navForwardHeld, "+forward", "-forward" );
+		SetHeldCommand( elapsed < 0.25f, s_navJumpHeld,
+			"+jump", "-jump" );
+		break;
+	case AccessModAction::PHASE_CROUCH_JUMP:
+		SetHeldCommand( true, s_actionDuckHeld, "+duck", "-duck" );
+		SetHeldCommand( true, s_navForwardHeld, "+forward", "-forward" );
+		SetHeldCommand( elapsed < 0.3f, s_navJumpHeld,
+			"+jump", "-jump" );
+		break;
+	case AccessModAction::PHASE_PULL:
+		// Gravitációs fegyver jobb gombja: tárgy magadhoz húzása.
+		SetHeldCommand( true, s_actionAttack2Held,
+			"+attack2", "-attack2" );
+		break;
+	default:
+		break;
+	}
+	std::string msg = s_actionRunner.Update( now );
+	if ( !msg.empty() )
+	{
+		StopNavMovement();
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, false );
+		StartActionPhase( now );
+	}
+}
+
 // Képkockánkénti odavezetés: állapotgép döntése, nézés és mozgás
 // végrehajtása, jelenet alatti szünet, kézi megszakítás mozgásbillentyűvel.
 static void UpdateNavigation()
 {
 	float nowEarly = gpGlobals ? gpGlobals->curtime : 0.0f;
+	UpdateActionAssist( nowEarly );
 	// Kovetes-mod: mozgo cel (Alyx) eseten idonkent ujrakeressuk a
 	// celt es ujratervezunk, akkor is, ha mar megerkeztunk hozza.
 	if ( s_navFollow && !AccessModSceneGuide::GuidancePaused() &&
@@ -924,8 +1059,9 @@ static void UpdateNavigation()
 	{
 		StopNavMovement();
 		s_navFollow = false;
+		s_actionRunner.Stop();
 		std::string msg = s_nav.Stop( false );
-		SpeakIfEnabled( "Mozgásbillentyűt nyomtál, az odavezetés megállt.",
+		SpeakIfEnabled( "Mozgásbillentyűt nyomtál, az odavezetés és az akciósegítség megállt.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
 		AccessModLog::Write( "Odavezetes kezi megszakitas mozgassal." );
 		(void)msg;
@@ -981,7 +1117,16 @@ static void UpdateNavigation()
 		SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
 		s_navUseSince = now;
 	}
-	if ( decision.state == AccessModNav::STATE_ARRIVED && !s_navFollow )
+	if ( decision.state == AccessModNav::STATE_ARRIVED &&
+		s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
+	{
+		std::string msg = s_actionRunner.NavArrived( now );
+		if ( !msg.empty() )
+			SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE,
+				false );
+		StartActionPhase( now );
+	}
+	else if ( decision.state == AccessModNav::STATE_ARRIVED && !s_navFollow )
 	{
 		// Megerkezeskor automatikus lepesvaltas, hogy a lanc
 		// (allomas -> ter -> lakohaz -> tetok -> labor) G + varakozas
@@ -1008,6 +1153,15 @@ static void UpdateNavigation()
 			critical );
 		AccessModLog::Write( "Odavezetes: allapot=%d uzenet=%s",
 			decision.state, decision.messageHu.c_str() );
+	}
+	if ( decision.state == AccessModNav::STATE_FAILED &&
+		s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
+	{
+		std::string msg = s_actionRunner.NavFailed( now );
+		if ( !msg.empty() )
+			SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE,
+				false );
+		StartActionPhase( now );
 	}
 	if ( decision.requestReplan )
 	{
@@ -1061,10 +1215,11 @@ static ConCommand accessmod_scan_filter( "accessmod_scan_filter",
 static void CC_NavToggle()
 {
 	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
-	if ( s_nav.IsActive() || s_navFollow )
+	if ( s_nav.IsActive() || s_navFollow || s_actionRunner.IsActive() )
 	{
 		StopNavMovement();
 		s_navFollow = false;
+		s_actionRunner.Stop();
 		std::string msg = s_nav.Stop( true );
 		SpeakIfEnabled( msg.empty() ? "Odavezetés leállítva." : msg,
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
@@ -1110,12 +1265,14 @@ static void CC_NavToggle()
 		s_navFollowLastCheck = now;
 		s_navFollowWaitingAnnounced = false;
 		SpeakIfEnabled( s_navFollow
-			? "Követés indul: megkeresem, akit követned kell, és "
-				"odavezetlek hozzá. Ha továbbindul, követem."
-			: "Odavezetés indul: megkeresem a küldetéscélt és "
-				"útvonalat tervezek hozzá.",
+			? "Követés indul: megkeresem a teljes pályán, akit "
+				"követned kell, és odavezetlek hozzá. Ha továbbindul, "
+				"követem."
+			: "Odavezetés indul: megkeresem a küldetéscélt a teljes "
+				"pályán, és útvonalat tervezek hozzá.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
-		RequestScan( 4 );
+		RequestMissionNav( step->targetClass, step->targetName,
+			step->action, step->id );
 		return;
 	}
 	if ( step )
@@ -1124,13 +1281,11 @@ static void CC_NavToggle()
 		// szerveroldali feloldas a palya kijaratara/landmarkjara, hogy
 		// G minden lepesnel valos celt kapjon es soha ne legyen csendes.
 		s_navFollow = false;
-		char cmd[256];
-		snprintf( cmd, sizeof( cmd ), "accessmod_nav_mission - %s",
-			step->action.empty() ? "goto" : step->action.c_str() );
 		SpeakIfEnabled( "Odavezetés indul a következő szakasz felé: " +
-			step->title + ". Útvonal tervezése.",
+			step->title + ". Cél keresése a teljes pályán, útvonal "
+			"tervezése.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
-		ExecClientCmd( cmd, true );
+		RequestMissionNav( "-", "-", step->action, step->id );
 		return;
 	}
 	const AccessModScan::Object *selected = s_scanner.Current();
@@ -1163,6 +1318,91 @@ static void CC_NavStop()
 }
 static ConCommand accessmod_nav_stop( "accessmod_nav_stop", CC_NavStop,
 	"Automatikus odavezetés leállítása" );
+
+static void CC_ContextAction()
+{
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	bool shift = g_pInputSystem &&
+		( g_pInputSystem->IsButtonDown( KEY_LSHIFT ) ||
+		  g_pInputSystem->IsButtonDown( KEY_RSHIFT ) );
+	if ( shift )
+	{
+		// Shift+B: diagnosztika a közeli entitásokról és a célról.
+		const AccessModMissionStep *step =
+			AccessModMission::CurrentStep();
+		char cmd[512];
+		snprintf( cmd, sizeof( cmd ),
+			"accessmod_diagnose_request %s %s %s %s",
+			step && !step->targetClass.empty()
+				? step->targetClass.c_str() : "-",
+			step && !step->targetName.empty()
+				? step->targetName.c_str() : "-",
+			step && !step->action.empty() ? step->action.c_str() : "goto",
+			step ? step->id.c_str() : "-" );
+		SpeakIfEnabled( "Diagnosztika kérése: közeli entitások és a "
+			"küldetéscél feloldása.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		ExecClientCmd( cmd, true );
+		return;
+	}
+	if ( s_actionRunner.IsActive() )
+	{
+		StopNavMovement();
+		s_nav.Stop( false );
+		s_navFollow = false;
+		std::string msg = s_actionRunner.Skip( now );
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		StartActionPhase( now );
+		return;
+	}
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Az akciósegítség nem indul: még nincs játékban "
+			"a karakter. Indíts új játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	AccessModAction::Sequence seq;
+	if ( step )
+		seq = AccessModAction::Build( step->id, step->action,
+			step->targetClass, step->targetName, step->title );
+	else
+	{
+		const AccessModScan::Object *selected = s_scanner.Current();
+		seq = AccessModAction::GenericForAction( "use",
+			selected ? selected->className : "-",
+			selected ? selected->entityName : "-",
+			selected ? AccessModScan::NameHu( *selected )
+				: "Akciósegítség" );
+	}
+	std::string msg = s_actionRunner.Start( seq, now );
+	SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModLog::Write( "Akciosegitseg indul: lepes=%s fazis=%d szkriptelt=%d",
+		step ? step->id.c_str() : "-", (int)seq.phases.size(),
+		seq.scripted ? 1 : 0 );
+	StartActionPhase( now );
+}
+static ConCommand accessmod_context_action( "accessmod_context_action",
+	CC_ContextAction,
+	"Kontextus-akcio: resz-lepesek soraban segit (Shift+parancs: diagnosztika)" );
+
+static void CC_Diagnose()
+{
+	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	char cmd[512];
+	snprintf( cmd, sizeof( cmd ), "accessmod_diagnose_request %s %s %s %s",
+		step && !step->targetClass.empty() ? step->targetClass.c_str() : "-",
+		step && !step->targetName.empty() ? step->targetName.c_str() : "-",
+		step && !step->action.empty() ? step->action.c_str() : "goto",
+		step ? step->id.c_str() : "-" );
+	SpeakIfEnabled( "Diagnosztika: megkeresem a közeli entitásokat és "
+		"a küldetéscél feloldásának eredményét.",
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	ExecClientCmd( cmd, true );
+}
+static ConCommand accessmod_diagnose( "accessmod_diagnose", CC_Diagnose,
+	"Diagnosztika bemondasa: kozeli entitasok, kuldetescel-feloldas" );
 
 // --- Akadálymentes billentyűbeállítás --------------------------------------
 // Művelet kiválasztása után a következő billentyűleütést rögzítjük az
