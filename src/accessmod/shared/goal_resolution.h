@@ -149,6 +149,13 @@ namespace AccessModGoal
 			out.push_back( "trigger_changelevel" );
 			out.push_back( "info_landmark" );
 		}
+		else if ( cls == "vending_machine" || cls == "uditoautomata" ||
+			cls == "soda_machine" )
+		{
+			// Osztály önmagában nem elég: a modell/entitásnév dönt a
+			// ClassMatches végén (prop_physics és ajtóváltozat is lehet).
+			out.push_back( "vending_machine" );
+		}
 		else if ( cls == "item_suit" )
 			out.push_back( "item_suit" );
 		else if ( cls == "weapon_physcannon" )
@@ -174,6 +181,16 @@ namespace AccessModGoal
 			}
 			else if ( Lower( aliases[i] ) == Lower( c.className ) )
 				return true;
+		}
+		// Üdítőautomata keresésnél a modell/entitásnév dönt.
+		if ( queryClass == "vending_machine" ||
+			queryClass == "uditoautomata" || queryClass == "soda_machine" )
+		{
+			AccessModScan::Object o;
+			o.className = c.className;
+			o.entityName = c.entityName;
+			o.modelName = c.modelName;
+			return AccessModScan::IsVendingMachine( o );
 		}
 		// Láda keresésnél a modell dönt: prop_physics, de crate/box modell.
 		if ( queryClass == "crate" || queryClass == "box" )
@@ -275,7 +292,12 @@ namespace AccessModGoal
 	}
 	inline bool PredUsable( const Candidate &c, const Query & )
 	{
-		return AccessModScan::IsUsableClass( c.className ) ||
+		AccessModScan::Object o;
+		o.className = c.className;
+		o.entityName = c.entityName;
+		o.modelName = c.modelName;
+		return AccessModScan::IsVendingMachine( o ) ||
+			AccessModScan::IsUsableClass( c.className ) ||
 			AccessModScan::IsDoorClass( c.className );
 	}
 	inline bool PredPickup( const Candidate &c, const Query & )

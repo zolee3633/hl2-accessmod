@@ -278,6 +278,35 @@ int main()
 		// Kiválasztás bemondása G/B útmutatással.
 		assert( Contains( scanner.Cycle( 1 ), "G odavezet hozzá" ) );
 	}
+
+	{
+		// Üdítőautomata (0.9.6): prop_physics és ajtóváltozat is,
+		// modell alapján, használható kategóriában, küldetéscélként.
+		Object vending = Make( 20, "prop_physics", 4, 10, 0 );
+		vending.modelName = "models/props_c17/vendingmachinesoda01a.mdl";
+		assert( IsVendingMachine( vending ) );
+		assert( IsInteresting( vending ) );
+		assert( Categorize( vending ) == CAT_USABLE );
+		assert( NameHu( vending ) == "üdítőautomata" );
+		assert( MatchesMissionTarget( vending, "vending_machine", "-" ) );
+		Object secretDoor = Make( 21, "func_door", 5, 0, 0 );
+		secretDoor.modelName =
+			"models/props_c17/vendingmachinesoda01a_door.mdl";
+		assert( IsVendingMachine( secretDoor ) );
+		assert( NameHu( secretDoor ) == "üdítőautomata" );
+		assert( MatchesMissionTarget( secretDoor, "vending_machine", "-" ) );
+		vending.missionObjective = true;
+		assert( Categorize( vending ) == CAT_OBJECTIVE );
+		Scanner scanner;
+		scanner.Configure( 40.0f, true );
+		std::vector<Object> snap;
+		snap.push_back( vending );
+		snap.push_back( Make( 22, "npc_alyx", 6, -20 ) );
+		scanner.Update( snap );
+		std::string overview = scanner.OverviewHu( 0.0, true );
+		assert( Contains( overview, "Küldetéscél: üdítőautomata" ) );
+		assert( Contains( scanner.Cycle( 1 ), "üdítőautomata" ) );
+	}
 	printf( "test_scanner: OK\n" );
 	return 0;
 }

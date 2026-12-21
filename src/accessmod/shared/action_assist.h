@@ -154,6 +154,24 @@ namespace AccessModAction
 				"Leugrás a szobába.", 0.9 ) );
 			return true;
 		}
+		if ( stepId == "trainstation05_uditoautomata" )
+		{
+			out.titleHu = "Az üdítőautomata titkos ajtaja";
+			out.phases.push_back( Nav( "vending_machine",
+				"Az üdítőautomatához vezetlek, Alyx nyomában. "
+				"Ez rejti Kleiner laborjának titkos bejáratát." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Üdítőautomata használata a használat billentyűvel. "
+				"Alyx nyitja ki a titkos ajtót.", 1.0 ) );
+			out.phases.push_back( Phase( PHASE_WAIT,
+				"Várok, amíg az automata félrecsúszik és kinyílik "
+				"a titkos átjáró.", 2.5 ) );
+			out.phases.push_back( Nav( "npc_alyx",
+				"Át a titkos átjárón, Alyx után a laborba vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Bent vagy Kleiner laborjában, Alyx közelében." ) );
+			return true;
+		}
 		if ( stepId == "trainstation05_hev" )
 		{
 			out.titleHu = "Vedd fel a HEV ruhát";

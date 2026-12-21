@@ -55,6 +55,10 @@ namespace AccessModObstacle
 				return "kapu";
 			return "fal";
 		}
+		if ( ModelHas( h, "vendingmachine" ) ||
+			ModelHas( h, "vending_machine" ) ||
+			ModelHas( h, "soda_machine" ) || ModelHas( h, "vending" ) )
+			return "üdítőautomata";
 		if ( ModelHas( h, "fence" ) || ModelHas( h, "chainlink" ) )
 			return "kerítés";
 		if ( ModelHas( h, "railing" ) || ModelHas( h, "rail" ) ||

@@ -68,10 +68,15 @@ namespace AccessModMenu
 	public:
 		Menu() : m_level( LEVEL_MAIN ), m_index( 0 ),
 			m_campaign( AccessModCampaign::CAMPAIGN_HL2 ), m_open( false ),
-			m_keys( NULL ) {}
+			m_keys( NULL ), m_autoMission( false ) {}
 
 		// A billentyűlista az aktuális kiosztást mutatja; a kliens adja át.
 		void SetKeyLayout( const AccessModKeys::Layout *keys ) { m_keys = keys; }
+
+		// Automission állapota a beállítások címkéjéhez (0.9.6).
+		// Alapból kikapcsolva: a kézi mód az alapértelmezett.
+		void SetAutoMission( bool on ) { m_autoMission = on; }
+		bool AutoMission() const { return m_autoMission; }
 
 		bool IsOpen() const { return m_open; }
 		Level GetLevel() const { return m_level; }
@@ -125,7 +130,7 @@ namespace AccessModMenu
 				AccessModCampaign::Chapters( m_campaign, n );
 				return n + 1; // + Vissza
 			}
-			case LEVEL_SETTINGS: return 7;         // 4 kapcsoló + billentyűk + verzió/frissítés + Vissza
+			case LEVEL_SETTINGS: return 8;         // 5 kapcsoló + billentyűk + verzió/frissítés + Vissza
 			case LEVEL_KEYS:
 				// műveletek + alapértelmezett visszaállítása + Vissza
 				return AccessModKeys::ActionCount() + 2;
@@ -203,9 +208,12 @@ namespace AccessModMenu
 				case 1: return "Alacsony életerő figyelmeztetése ki vagy be";
 				case 2: return "Harcsegítség foka";
 				case 3: return "Automatikus tüzelés ki vagy be";
-				case 4: return "Billentyűbeállítások";
-				case 5: return "Verzió és frissítés ellenőrzése";
-				case 6: return "Vissza";
+				case 4: return m_autoMission
+					? "Automission mód: bekapcsolva"
+					: "Automission mód: kikapcsolva";
+				case 5: return "Billentyűbeállítások";
+				case 6: return "Verzió és frissítés ellenőrzése";
+				case 7: return "Vissza";
 				}
 				break;
 			case LEVEL_KEYS:
@@ -271,7 +279,7 @@ namespace AccessModMenu
 			case LEVEL_CAMPAIGN: m_level = LEVEL_CAMPAIGN_SELECT; m_index = CampaignIndex(); break;
 			case LEVEL_CHAPTERS: m_level = LEVEL_CAMPAIGN; m_index = 1; break;
 			case LEVEL_SETTINGS: m_level = LEVEL_MAIN; m_index = 2; break;
-			case LEVEL_KEYS: m_level = LEVEL_SETTINGS; m_index = 4; break;
+			case LEVEL_KEYS: m_level = LEVEL_SETTINGS; m_index = 5; break;
 			case LEVEL_KEYS_CONFIRM_RESET:
 				m_level = LEVEL_KEYS;
 				m_index = AccessModKeys::ActionCount(); // a visszaállítás pontja
@@ -336,9 +344,14 @@ namespace AccessModMenu
 				break;
 			}
 			case LEVEL_SETTINGS:
-				if ( m_index == 6 ) { Back(); }
-				else if ( m_index == 4 ) { m_level = LEVEL_KEYS; m_index = 0; }
-				else if ( m_index == 5 )
+				if ( m_index == 7 ) { Back(); }
+				else if ( m_index == 5 ) { m_level = LEVEL_KEYS; m_index = 0; }
+				else if ( m_index == 4 )
+				{
+					a.type = ACTION_SETTING;
+					a.setting = "automission";
+				}
+				else if ( m_index == 6 )
 				{
 					a.type = ACTION_SETTING;
 					a.setting = "version";
@@ -414,5 +427,6 @@ namespace AccessModMenu
 		AccessModCampaign::Campaign m_campaign;
 		bool m_open;
 		const AccessModKeys::Layout *m_keys;
+		bool m_autoMission;
 	};
 }

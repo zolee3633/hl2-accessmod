@@ -361,12 +361,18 @@ void AccessMod_SendScan()
 	MessageEnd();
 	{
 		int people = 0;
+		int vending = 0;
 		for ( size_t i = 0; i < objects.size(); ++i )
+		{
 			if ( AccessModScan::IsPersonClass( objects[i].className ) )
 				++people;
+			if ( AccessModScan::IsVendingMachine( objects[i] ) )
+				++vending;
+		}
 		AccessModLog::Write(
-			"Szkenner pillanatkep kuldve: %d objektum, ebbol ember %d",
-			(int)objects.size(), people );
+			"Szkenner pillanatkep kuldve: %d objektum, ebbol ember %d, "
+			"uditoautomata %d",
+			(int)objects.size(), people, vending );
 	}
 }
 
@@ -1027,6 +1033,20 @@ static void CC_UseCheck( const CCommand &args )
 	AccessModObstacle::Hit front =
 		AccessMod_TraceObstacle( pPlayer, 0.0f, 2.5f );
 	s_useDoorIndex = -1;
+	if ( front.hit && AccessModObstacle::NameHu( front ) ==
+		"üdítőautomata" && !AccessMod_IsDoorClass( front.className ) )
+	{
+		AccessModLog::Write( "Uditoautomata hasznalat: class=%s "
+			"nev=%s modell=%s tav_m=%.1f", front.className.c_str(),
+			front.entityName.c_str(), front.modelName.c_str(),
+			front.distanceMeters );
+		AccessMod_SendPathMessage( pPlayer, empty, start,
+			"üdítőautomata", 4,
+			"Üdítőautomata előtted. Kleiner laborjában ez rejti a "
+			"titkos bejáratot: Alyx nyitja ki, utána menj át rajta "
+			"a laborba. A B akciósegítség odavezet és átvezet." );
+		return;
+	}
 	if ( front.hit && AccessMod_IsDoorClass( front.className ) )
 	{
 		// Ajtó előttünk: eltároljuk, az ellenőrzés mondja az
@@ -1046,8 +1066,10 @@ static void CC_UseCheck( const CCommand &args )
 			s_useDoorAngles = tr.m_pEnt->GetAbsAngles();
 			s_useDoorClass = front.className;
 		}
-		AccessModLog::Write( "Ajto hasznalat: class=%s tav_m=%.1f",
-			front.className.c_str(), front.distanceMeters );
+		AccessModLog::Write( "Ajto hasznalat: class=%s nev=%s "
+			"modell=%s tav_m=%.1f", front.className.c_str(),
+			front.entityName.c_str(), front.modelName.c_str(),
+			front.distanceMeters );
 		return; // bemondás az ellenőrzéskor (0,7 mp)
 	}
 	if ( front.hit && ( front.className.find( "button" ) !=

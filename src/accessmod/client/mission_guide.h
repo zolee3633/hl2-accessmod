@@ -32,6 +32,8 @@ namespace AccessModMission
 	void Update(); // közelség alapján automatikus lépésváltás
 	bool HasSteps();
 	const AccessModMissionStep *CurrentStep();
+	const AccessModMissionStep *NextStepPeek(); // következő lépés váltás nélkül (automission)
+	bool HasNextStep();
 	void AnnounceCurrent( bool withInstruction );
 	void AnnounceHint();          // fokozatos hint: minden hívás részletesebb
 	void NextStep( bool manual );

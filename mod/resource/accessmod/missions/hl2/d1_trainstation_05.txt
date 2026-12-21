@@ -34,6 +34,19 @@
 
 	"step"
 	{
+		"id"		"trainstation05_uditoautomata"
+		"title"		"Az üdítőautomata titkos ajtaja"
+		"instruction"		"Alyx az üdítőautomatához vezet: mögötte titkos átjáró nyílik Dr. Kleiner laborjába. Menj az automatához, várd meg, amíg Alyx kinyitja, majd menj át rajta a laborba."
+		"hint1"		"A cél: az üdítőautomata, mögötte a labor titkos bejárata."
+		"hint2"		"A G billentyű az üdítőautomatához vezet, a B akciósegítség használja is, és átvezet a laborba Alyx után."
+		"hint3"		"Maradj Alyx közelében az automatánál. Amikor félrecsúszik, menj be a laborba, és várj, amíg Barney is megérkezik."
+		"action"		"use"
+		"target_class"		"vending_machine"
+		"combat"		"0"
+	}
+
+	"step"
+	{
 		"id"		"trainstation05_hev"
 		"title"		"Vedd fel a HEV ruhát"
 		"instruction"		"A laborban Dr. Kleiner és Barney fogad. Barney kinyit egy tárolót, amelyben a HEV védőruhád vár: ez ad páncélt, zseblámpát és a ruhád hangjelzéseit. A tároló melletti panel használatával nyithatod ki, majd lépj be a ruháért."

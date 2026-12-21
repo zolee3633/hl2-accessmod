@@ -89,6 +89,15 @@ int main()
 		o.modelName = "";
 		assert( AccessModScan::NameHu( o ) == "falrész" );
 	}
+
+	// Üdítőautomata akadályként is névvel szerepel (0.9.6).
+	{
+		Hit h = MakeHit( "func_door",
+			"models/props_c17/vendingmachinesoda01a_door.mdl", 1.2f );
+		assert( NameHu( h ) == "üdítőautomata" );
+		assert( Contains( QueryHu( h, Hit(), Hit() ),
+			"üdítőautomata" ) );
+	}
 	printf( "test_obstacle: OK\n" );
 	return 0;
 }

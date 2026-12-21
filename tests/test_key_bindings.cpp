@@ -189,11 +189,13 @@ int main()
 	Action a = m.Select();
 	assert( a.type == ACTION_NONE );
 	assert( m.GetLevel() == LEVEL_SETTINGS );
-	// Beállítások: 4 kapcsoló + Billentyűbeállítások + Verzió/frissítés + Vissza
-	assert( m.ItemCount() == 7 );
-	for ( int i = 0; i < 4; ++i )
+	// Beállítások: 5 kapcsoló (automission is) + Billentyűbeállítások
+	// + Verzió/frissítés + Vissza
+	assert( m.ItemCount() == 8 );
+	assert( Contains( m.ItemLabel( 4 ), "Automission mód: kikapcsolva" ) );
+	for ( int i = 0; i < 5; ++i )
 		m.Move( 1 );
-	assert( m.ItemLabel( 4 ) == "Billentyűbeállítások" );
+	assert( m.ItemLabel( 5 ) == "Billentyűbeállítások" );
 	a = m.Select();
 	assert( m.GetLevel() == LEVEL_KEYS );
 	assert( m.ItemCount() == ActionCount() + 2 );

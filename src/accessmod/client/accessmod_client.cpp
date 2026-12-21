@@ -17,6 +17,7 @@
 #include "../shared/move_command.h"
 #include "usercmd.h"
 #include "../shared/action_assist.h"
+#include "../shared/automission.h"
 #include "../shared/version.h"
 #include "c_baseplayer.h"
 #include "c_baseentity.h"
@@ -62,6 +63,8 @@ static ConVar accessmod_scan_range( "accessmod_scan_range", "40", FCVAR_ARCHIVE,
 	"Szkenner hatótávolsága méterben" );
 static ConVar accessmod_scan_clock( "accessmod_scan_clock", "1", FCVAR_ARCHIVE,
 	"Szkenner: óralap szerinti irány bemondása ki/be" );
+static ConVar accessmod_automission( "accessmod_automission", "0", FCVAR_ARCHIVE,
+	"Automission mod ki/be (alapbol ki: kezi mod; G egyszeri megnyomasara vegigvezet a kuldetespontokon)" );
 static ConVar accessmod_nav_progress_interval( "accessmod_nav_progress_interval", "15", FCVAR_ARCHIVE,
 	"Odavezetés haladásbemondásának időköze másodpercben (0 = kikapcsolva)" );
 
@@ -743,6 +746,18 @@ static std::string s_pendingMissionTargetName;
 static std::string s_pendingMissionAction;
 static bool s_actionNavFollow = false; // B akciósor odavezetése követés-e
 static int s_lastScanRawCount = 0;
+// Automission (0.9.6): kapcsolható, alapból ki. G indítja/leállítja,
+// lépésenként a B akciósorát futtatja, jelenet alatt szünetel,
+// harcban átadja az irányítást. Kézi mód változatlanul működik.
+static AccessModAutoMission::Controller s_autoMission;
+static bool s_autoMissionPendingStart = false;
+static bool s_autoMissionStepActive = false;
+static float s_autoMissionStartDelay = 0.0f;
+static float s_autoMissionLastUpdate = 0.0f;
+static std::string s_autoMissionStepId;
+// O/I válasz-watchdog: a kézi lekérdezés se maradjon csendben.
+static float s_obstacleRequestTime = -100.0f;
+static float s_diagnoseRequestTime = -100.0f;
 static int s_lastScanObjectCount = 0;
 
 static void StopNavMovement()
@@ -936,6 +951,17 @@ static void ProcessScanSnapshot(
 						"továbbindul, akkor követem.",
 						AccessModSpeechQueue::PRIO_STATUS, false );
 				}
+				// B/automission követés: megérkezésnek számít, ha már
+				// mellette állunk, különben az akciósor várakozna.
+				if ( s_actionRunner.IsActive() &&
+					s_actionRunner.WaitingNav() )
+				{
+					std::string msg = s_actionRunner.NavArrived( now );
+					if ( !msg.empty() )
+						SpeakIfEnabled( msg,
+							AccessModSpeechQueue::PRIO_RESPONSE, false );
+					StartActionPhase( now );
+				}
 			}
 			else
 			{
@@ -1021,7 +1047,13 @@ static void UpdateScanWatchdog( float now )
 	AccessModLog::Write(
 		"Szkenner watchdog: szervervalasz nem erkezett 3 mp-en "
 		"belul, action=%d", action );
-	if ( action == 1 || action == 2 || action == 3 )
+	if ( action == 0 )
+		SpeakIfEnabled(
+			"A szkenner szűrője átváltott, de friss környezetadat "
+			"nem érkezett a játéktól. Shift+V léptetéshez nyomd meg "
+			"újra a V billentyűt, az I diagnosztikát mond.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	else if ( action == 1 || action == 2 || action == 3 )
 		SpeakIfEnabled(
 			"A szkenner nem kapott választ a játéktól. Lehet, hogy "
 			"még jelenet zajlik, vagy a karakter nincs játékban. "
@@ -1060,10 +1092,8 @@ static void __MsgFunc_AccessModScan( bf_read &msg )
 		o.pos[0] = msg.ReadFloat();
 		o.pos[1] = msg.ReadFloat();
 		o.pos[2] = msg.ReadFloat();
-		if ( step && ( ( !step->targetClass.empty() &&
-			step->targetClass == o.className ) ||
-			( !step->targetName.empty() &&
-			step->targetName == o.entityName ) ) )
+		if ( step && AccessModScan::MatchesMissionTarget( o,
+			step->targetClass, step->targetName ) )
 			o.missionObjective = true;
 		snapshot.push_back( o );
 	}
@@ -1113,6 +1143,7 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 	}
 	if ( source == 4 )
 	{
+		s_obstacleRequestTime = -100.0f;
 		// Akadály-bemondás. Automatikus szövegnél spamvédelem:
 		// ugyanaz 4 másodpercen belül nem ismétlődik.
 		std::string text = detail;
@@ -1135,6 +1166,7 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 	}
 	if ( source == 3 )
 	{
+		s_diagnoseRequestTime = -100.0f;
 		// Diagnosztika: csak bemondás, mozgás nem indul.
 		SpeakIfEnabled( detail[0] ? detail
 			: "Diagnosztika: nincs adat.",
@@ -1157,6 +1189,8 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 					AccessModSpeechQueue::PRIO_RESPONSE, true );
 			AccessModLog::Write( "Odavezetes: szerver nem talalt celt: %s",
 				detail );
+			if ( s_autoMission.Running() )
+				s_autoMission.MarkFailed();
 			if ( s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
 			{
 				std::string msg = s_actionRunner.NavFailed( now );
@@ -1281,6 +1315,159 @@ static void UpdateActionAssist( float now )
 		StopNavMovement();
 		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, false );
 		StartActionPhase( now );
+	}
+}
+
+
+// --- Automission (0.9.6) ---------------------------------------------------
+// Kapcsolható mód, alapból kikapcsolva: a kézi mód az alapértelmezett.
+// G egyszeri megnyomására lépésenként a B akciósorát futtatja,
+// megérkezéskor automatikusan folytatja a következő küldetésponttal,
+// jelenet alatt szünetel, harcban megáll és átadja az irányítást,
+// G újraindításával vagy mozgásbillentyűvel leállítható.
+static void StopAutomission( const std::string &reasonHu, bool announce )
+{
+	std::string msg = s_autoMission.Stop( reasonHu );
+	s_autoMissionPendingStart = false;
+	s_autoMissionStepActive = false;
+	s_autoMissionStepId.clear();
+	if ( announce && !msg.empty() )
+		SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+	if ( !msg.empty() )
+		AccessModLog::Write( "Automission leallitva: %s", reasonHu.c_str() );
+}
+
+static void StartAutomissionStep( float now )
+{
+	const AccessModMissionStep *step = AccessModMission::CurrentStep();
+	s_autoMissionPendingStart = false;
+	if ( !step )
+	{
+		StopAutomission( "nincs több küldetéslépés ezen a pályán.", true );
+		return;
+	}
+	if ( step->combat || step->action == "combat" )
+	{
+		StopNavMovement();
+		s_navFollow = false;
+		s_actionRunner.Stop();
+		s_nav.Stop( false );
+		s_autoMission.Stop( "harc következik." );
+		s_autoMissionStepActive = false;
+		SpeakIfEnabled(
+			"Automission: harc következik ennél a feladatnál: " +
+			step->title + ". Megállok és átadom az irányítást. "
+			"A T billentyű célpontot rögzít, a K a harcsegítség "
+			"fokozatát váltja, az F12 tovább lép a feladattal, "
+			"utána G újraindítja az automissiont.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Automission harc-atadas: lepes=%s",
+			step->id.c_str() );
+		return;
+	}
+	AccessModAction::Sequence seq = AccessModAction::Build( step->id,
+		step->action, step->targetClass, step->targetName, step->title );
+	s_actionNavFollow = step->action == "follow";
+	s_autoMissionStepId = step->id;
+	s_autoMissionStepActive = true;
+	std::string msg = s_actionRunner.Start( seq, now );
+	SpeakIfEnabled( "Automission: " + step->title + ". " + msg,
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModLog::Write( "Automission lepes indul: %s action=%s fazis=%d",
+		step->id.c_str(), step->action.c_str(), (int)seq.phases.size() );
+	StartActionPhase( now );
+}
+
+static void UpdateAutomission( float now )
+{
+	float dt = now - s_autoMissionLastUpdate;
+	if ( dt < 0.0f || dt > 0.25f )
+		dt = 0.016f;
+	s_autoMissionLastUpdate = now;
+	// O/I kézi lekérdezés watchdog: válasz nélkül is bemondás jár.
+	if ( s_obstacleRequestTime > 0.0f &&
+		now - s_obstacleRequestTime >= 3.0f )
+	{
+		s_obstacleRequestTime = -100.0f;
+		SpeakIfEnabled( "Az akadály-lekérdezésre nem érkezett válasz "
+			"a játéktól. Lehet, hogy még jelenet zajlik, vagy a "
+			"karakter nincs játékban. Próbáld újra az O billentyűt.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Akadaly watchdog: nincs valasz 3 mp-en belul." );
+	}
+	if ( s_diagnoseRequestTime > 0.0f &&
+		now - s_diagnoseRequestTime >= 3.0f )
+	{
+		s_diagnoseRequestTime = -100.0f;
+		SpeakIfEnabled( "A diagnosztikára nem érkezett válasz a "
+			"játéktól. Lehet, hogy még jelenet zajlik, vagy a "
+			"karakter nincs játékban. Próbáld újra az I billentyűt.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Diagnosztika watchdog: nincs valasz 3 mp-en belul." );
+	}
+	if ( !s_autoMission.Running() )
+		return;
+	std::string sceneMsg;
+	if ( s_autoMission.OnScenePauseChanged(
+		AccessModSceneGuide::GuidancePaused(), sceneMsg ) &&
+		!sceneMsg.empty() )
+		SpeakIfEnabled( sceneMsg, AccessModSpeechQueue::PRIO_STATUS, false );
+	if ( s_autoMissionStartDelay > 0.0f )
+		s_autoMissionStartDelay -= dt;
+	if ( AccessModSceneGuide::GuidancePaused() )
+		return;
+	if ( s_autoMissionPendingStart && s_autoMissionStartDelay <= 0.0f )
+	{
+		StartAutomissionStep( now );
+		return;
+	}
+	if ( !s_autoMissionStepActive || s_actionRunner.IsActive() ||
+		s_nav.IsActive() || s_pendingMissionNav )
+		return;
+	// Az aktuális lépés akciósora véget ért.
+	s_autoMissionStepActive = false;
+	const AccessModMissionStep *next = AccessModMission::NextStepPeek();
+	bool success = !s_autoMission.Failed();
+	using namespace AccessModAutoMission;
+	Decision d = s_autoMission.StepFinished( success, next != NULL,
+		next && ( next->combat || next->action == "combat" ) );
+	AccessModLog::Write( "Automission lepes vege: %s siker=%d dontes=%d",
+		s_autoMissionStepId.c_str(), success ? 1 : 0, (int)d );
+	if ( d == DECIDE_ADVANCE || d == DECIDE_WAIT_SCENE )
+	{
+		AccessModMission::NextStep( false );
+		const AccessModMissionStep *cur = AccessModMission::CurrentStep();
+		SpeakIfEnabled( std::string( "Automission folytatja a "
+			"következő küldetésponttal" ) +
+			( cur ? ": " + cur->title + "." : "." ),
+			AccessModSpeechQueue::PRIO_RESPONSE, false );
+		s_autoMissionPendingStart = true;
+		s_autoMissionStartDelay = 1.0f;
+	}
+	else if ( d == DECIDE_HANDOVER_COMBAT )
+	{
+		AccessModMission::NextStep( false );
+		const AccessModMissionStep *cur = AccessModMission::CurrentStep();
+		SpeakIfEnabled( std::string( "Automission: harc következik" ) +
+			( cur ? ": " + cur->title : "" ) +
+			". Megállok és átadom az irányítást. A T célpontot "
+			"rögzít, a K a harcsegítség fokozatát váltja, az F12 "
+			"tovább lép, utána G újraindítja az automissiont.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+	else if ( d == DECIDE_STOP_DONE )
+	{
+		SpeakIfEnabled( "Automission: ez volt az utolsó ismert "
+			"küldetéspont ezen a pályán. Kézi mód: G odavezetés, "
+			"B akciósegítség, Shift+F12 teszt-ugrás a következő "
+			"pályára.", AccessModSpeechQueue::PRIO_RESPONSE, true );
+	}
+	else if ( d == DECIDE_STOP_FAILED )
+	{
+		SpeakIfEnabled( "Automission megállt: ez a lépés nem "
+			"sikerült automatikusan. Kézi mód: G odavezetés, "
+			"B akciósegítség, I diagnosztika, F12 tovább lép a "
+			"feladattal.", AccessModSpeechQueue::PRIO_RESPONSE, true );
 	}
 }
 
@@ -1411,6 +1598,8 @@ static void UpdateMissionNavWatchdog( float now )
 			best->pos[2] ), name );
 		return;
 	}
+	if ( s_autoMission.Running() )
+		s_autoMission.MarkFailed();
 	SpeakIfEnabled(
 		"Az odavezetés nem indul: a szerver útvonalválasza nem "
 		"érkezett meg, és kliensoldalon sem találom a célt a "
@@ -1456,6 +1645,7 @@ static void UpdateNavigation()
 		}
 	}
 	UpdateActionAssist( nowEarly );
+	UpdateAutomission( nowEarly );
 	// Kovetes-mod: mozgo cel (Alyx) eseten idonkent ujrakeressuk a
 	// celt es ujratervezunk, akkor is, ha mar megerkeztunk hozza.
 	if ( s_navFollow && !AccessModSceneGuide::GuidancePaused() &&
@@ -1488,8 +1678,9 @@ static void UpdateNavigation()
 		StopNavMovement();
 		s_navFollow = false;
 		s_actionRunner.Stop();
+		StopAutomission( "mozgásbillentyűvel átvetted az irányítást.", false );
 		std::string msg = s_nav.Stop( false );
-		SpeakIfEnabled( "Mozgásbillentyűt nyomtál, az odavezetés és az akciósegítség megállt.",
+		SpeakIfEnabled( "Mozgásbillentyűt nyomtál, az odavezetés, az akciósegítség és az automission megállt.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
 		AccessModLog::Write( "Odavezetes kezi megszakitas mozgassal." );
 		(void)msg;
@@ -1557,6 +1748,8 @@ static void UpdateNavigation()
 	if ( decision.state == AccessModNav::STATE_ARRIVED &&
 		s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
 	{
+		if ( s_autoMission.Running() )
+			s_navFollow = false; // automission lép tovább, nem követ tovább
 		std::string msg = s_actionRunner.NavArrived( now );
 		if ( !msg.empty() )
 			SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE,
@@ -1601,6 +1794,9 @@ static void UpdateNavigation()
 			decision.state, decision.messageHu.c_str() );
 	}
 	if ( decision.state == AccessModNav::STATE_FAILED &&
+		s_autoMission.Running() )
+		s_autoMission.MarkFailed();
+	if ( decision.state == AccessModNav::STATE_FAILED &&
 		s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
 	{
 		std::string msg = s_actionRunner.NavFailed( now );
@@ -1638,16 +1834,49 @@ static void CC_Scan() { RequestScanOverviewOrNext(); }
 static ConCommand accessmod_scan( "accessmod_scan", CC_Scan,
 	"Környezet áttekintése szkennerrel (Shift+parancs: következő objektum)" );
 
-static void CC_ScanNext() { RequestScan( 2 ); }
+static void CC_ScanNext()
+{
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter, ezért a "
+			"szkenner nem tud objektumot választani. Indíts új "
+			"játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	SpeakIfEnabled( "Szkenner: következő objektum keresése.",
+		AccessModSpeechQueue::PRIO_STATUS, false );
+	RequestScan( 2 );
+}
 static ConCommand accessmod_scan_next( "accessmod_scan_next", CC_ScanNext,
 	"Szkenner: következő objektum" );
 
-static void CC_ScanPrev() { RequestScan( 3 ); }
+static void CC_ScanPrev()
+{
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter, ezért a "
+			"szkenner nem tud objektumot választani. Indíts új "
+			"játékot vagy tölts be mentést.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
+	SpeakIfEnabled( "Szkenner: előző objektum keresése.",
+		AccessModSpeechQueue::PRIO_STATUS, false );
+	RequestScan( 3 );
+}
 static ConCommand accessmod_scan_prev( "accessmod_scan_prev", CC_ScanPrev,
 	"Szkenner: előző objektum" );
 
 static void CC_ScanFilter()
 {
+	if ( !C_BasePlayer::GetLocalPlayer() )
+	{
+		SpeakIfEnabled( "Még nincs játékban a karakter, ezért a "
+			"szkennerszűrő nem vált. Indíts új játékot vagy tölts "
+			"be mentést.", AccessModSpeechQueue::PRIO_RESPONSE, true );
+		return;
+	}
 	s_scanner.Configure( accessmod_scan_range.GetFloat(),
 		accessmod_scan_clock.GetBool() );
 	SpeakIfEnabled( s_scanner.CycleFilter(),
@@ -1660,6 +1889,17 @@ static ConCommand accessmod_scan_filter( "accessmod_scan_filter",
 static void CC_NavToggle()
 {
 	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	// Automission fut: G újraindítása leállítja (0.9.6).
+	if ( s_autoMission.Running() )
+	{
+		StopNavMovement();
+		s_navFollow = false;
+		s_actionRunner.Stop();
+		s_nav.Stop( false );
+		StopAutomission( "G billentyűvel leállítottad.", true );
+		AccessModLog::Write( "Automission leallitva G billentyuvel." );
+		return;
+	}
 	if ( s_nav.IsActive() || s_navFollow || s_actionRunner.IsActive() )
 	{
 		StopNavMovement();
@@ -1690,6 +1930,48 @@ static void CC_NavToggle()
 		SpeakIfEnabled( "Jelenet zajlik. Az odavezetést elindítom, de a "
 			"mozgás a jelenet végéig szünetel, utána folytatódik.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
+	// Automission bekapcsolva és nincs szkenner-kiválasztás: G
+	// egyszeri megnyomása végigvezet a küldetéspontokon (0.9.6).
+	// Kiválasztott objektumnál a kézi G élvez elsőbbséget.
+	if ( accessmod_automission.GetBool() && s_selectedScanId < 0 )
+	{
+		if ( !s_autoMission.Enabled() )
+			s_autoMission.SetEnabled( true );
+		using namespace AccessModAutoMission;
+		Decision d = s_autoMission.Start( step != NULL,
+			step && ( step->combat || step->action == "combat" ) );
+		AccessModLog::Write( "Automission G inditas: lepes=%s dontes=%d",
+			step ? step->id.c_str() : "-", (int)d );
+		if ( d == DECIDE_START_STEP || d == DECIDE_WAIT_SCENE )
+		{
+			SpeakIfEnabled( "Automission indul: végigvezetlek a "
+				"küldetéspontokon. Jelenet alatt szünetelek, "
+				"harcban átadom az irányítást, G újraindításával "
+				"leállíthatod.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			s_autoMissionPendingStart = true;
+			s_autoMissionStartDelay = scenePaused ? 0.0f : 0.5f;
+			return;
+		}
+		if ( d == DECIDE_HANDOVER_COMBAT )
+		{
+			SpeakIfEnabled( "Automission: harc következik ennél a "
+				"feladatnál, ezért nem indulok el automatikusan. "
+				"A T célpontot rögzít, a K a harcsegítség "
+				"fokozatát váltja, az F12 tovább lép, utána G "
+				"újraindítja az automissiont.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			return;
+		}
+		if ( d == DECIDE_STOP_NO_STEP )
+		{
+			SpeakIfEnabled( "Automission nem indul: ehhez a pályához "
+				"még nincs küldetésútmutató. Kézi mód: V szkenner, "
+				"Shift+V kiválasztás, G odavezetés, B akciósegítség.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			return;
+		}
+	}
 	// Szkennerben kiválasztott objektum (Shift+V) elsőbbséget élvez:
 	// G odavezet hozzá, embernél követéssel. V áttekintés törli a
 	// kiválasztást, utána G újra a küldetéscélhoz vezet.
@@ -1799,6 +2081,7 @@ static ConCommand accessmod_nav_toggle( "accessmod_nav_toggle",
 
 static void CC_NavStop()
 {
+	StopAutomission( "odavezetés-leállító paranccsal.", true );
 	StopNavMovement();
 	s_navFollow = false;
 	std::string msg = s_nav.Stop( true );
@@ -1819,6 +2102,9 @@ static void CC_ContextAction()
 		shift ? 1 : 0, s_actionRunner.IsActive() ? 1 : 0,
 		s_selectedScanId,
 		AccessModSceneGuide::GuidancePaused() ? 1 : 0 );
+	if ( s_autoMission.Running() && !shift )
+		StopAutomission( "B billentyűvel kézi akciósegítséget "
+			"kértél.", true );
 	if ( shift )
 	{
 		// Shift+B: diagnosztika a közeli entitásokról és a célról.
@@ -1862,6 +2148,48 @@ static void CC_ContextAction()
 	const AccessModMissionStep *step = AccessModMission::CurrentStep();
 	AccessModAction::Sequence seq;
 	s_actionNavFollow = false;
+	// Automission bekapcsolva és nincs szkenner-kiválasztás: G
+	// egyszeri megnyomása végigvezet a küldetéspontokon (0.9.6).
+	// Kiválasztott objektumnál a kézi G élvez elsőbbséget.
+	if ( accessmod_automission.GetBool() && s_selectedScanId < 0 )
+	{
+		if ( !s_autoMission.Enabled() )
+			s_autoMission.SetEnabled( true );
+		using namespace AccessModAutoMission;
+		Decision d = s_autoMission.Start( step != NULL,
+			step && ( step->combat || step->action == "combat" ) );
+		AccessModLog::Write( "Automission G inditas: lepes=%s dontes=%d",
+			step ? step->id.c_str() : "-", (int)d );
+		if ( d == DECIDE_START_STEP || d == DECIDE_WAIT_SCENE )
+		{
+			SpeakIfEnabled( "Automission indul: végigvezetlek a "
+				"küldetéspontokon. Jelenet alatt szünetelek, "
+				"harcban átadom az irányítást, G újraindításával "
+				"leállíthatod.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			s_autoMissionPendingStart = true;
+			s_autoMissionStartDelay = scenePaused ? 0.0f : 0.5f;
+			return;
+		}
+		if ( d == DECIDE_HANDOVER_COMBAT )
+		{
+			SpeakIfEnabled( "Automission: harc következik ennél a "
+				"feladatnál, ezért nem indulok el automatikusan. "
+				"A T célpontot rögzít, a K a harcsegítség "
+				"fokozatát váltja, az F12 tovább lép, utána G "
+				"újraindítja az automissiont.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			return;
+		}
+		if ( d == DECIDE_STOP_NO_STEP )
+		{
+			SpeakIfEnabled( "Automission nem indul: ehhez a pályához "
+				"még nincs küldetésútmutató. Kézi mód: V szkenner, "
+				"Shift+V kiválasztás, G odavezetés, B akciósegítség.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			return;
+		}
+	}
 	// Szkennerben kiválasztott objektum (Shift+V) elsőbbséget élvez:
 	// B odavezet hozzá és végrehajtja a hozzá tartozó akciót
 	// (embernél követés/megállás előtte, tárgynál felvétel/használat).
@@ -1900,9 +2228,9 @@ static void CC_ContextAction()
 			// Nincs küldetéslépés és nincs kiválasztás: általános
 			// akció a legközelebbi használható/felvehető célra,
 			// hogy a B ilyenkor is induljon bemondással.
-			int rawCount = 0;
+			int rawCount = s_lastScanRawCount;
 			std::vector<AccessModScan::Object> snapshot =
-				CollectClientScan( rawCount );
+				s_scanner.Ordered();
 			const AccessModScan::Object *best = NULL;
 			for ( size_t i = 0; i < snapshot.size(); ++i )
 			{
@@ -1988,6 +2316,7 @@ static void CC_Diagnose()
 	// javítás); a diagnosztika a szerver célfeloldását kéri.
 	SpeakIfEnabled( "Diagnosztika kérése elküldve a játéknak.",
 		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	s_diagnoseRequestTime = gpGlobals ? gpGlobals->curtime : 0.0f;
 	AccessModLog::Write( "Diagnosztika keres a szervernek." );
 	ExecServerCmd( cmd, true );
 }
@@ -2003,6 +2332,9 @@ static void CC_Obstacle()
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
 		return;
 	}
+	s_obstacleRequestTime = gpGlobals ? gpGlobals->curtime : 0.0f;
+	SpeakIfEnabled( "Akadály vizsgálata folyamatban: mi van előtted.",
+		AccessModSpeechQueue::PRIO_STATUS, false );
 	ExecServerCmd( "accessmod_obstacle_request 0", true );
 }
 static ConCommand accessmod_obstacle( "accessmod_obstacle", CC_Obstacle,
@@ -2233,6 +2565,7 @@ static std::string SanitizeProfileName( const char *pArg )
 // bemondás és a végrehajtás (map/load/quit/convar) történik.
 static void AnnounceMenu( bool interrupt = true )
 {
+	s_menu.SetAutoMission( accessmod_automission.GetBool() );
 	AccessModSpeech::Speak( s_menu.AnnounceText(), AccessModSpeechQueue::PRIO_RESPONSE, interrupt );
 }
 
@@ -2334,6 +2667,25 @@ static void ExecuteMenuAction( const AccessModMenu::Action &a )
 			if ( level < 2 )
 				StopAutoFire();
 			AnnounceCombatMode();
+		}
+		else if ( a.setting == "automission" )
+		{
+			bool on = !accessmod_automission.GetBool();
+			accessmod_automission.SetValue( on ? 1 : 0 );
+			if ( !on )
+			{
+				StopNavMovement();
+				s_navFollow = false;
+				s_actionRunner.Stop();
+				s_nav.Stop( false );
+			}
+			std::string msg = s_autoMission.SetEnabled( on );
+			s_autoMissionPendingStart = false;
+			s_autoMissionStepActive = false;
+			s_menu.SetAutoMission( on );
+			SpeakIfEnabled( msg, AccessModSpeechQueue::PRIO_RESPONSE, true );
+			AccessModLog::Write( "Automission menukapcsolo: %d", on ? 1 : 0 );
+			AnnounceMenu( false );
 		}
 		else if ( a.setting == "version" )
 		{
@@ -2874,6 +3226,10 @@ void AccessMod_ClientInit()
 	s_autoOpenWaited = 0.0f;
 
 	ExecClientCmd( "exec accessmod.cfg", true );
+	// Automission alapból ki (kézi mód); csak mentett beállítás
+	// kapcsolhatja be, induláskor sosem indul magától.
+	if ( accessmod_automission.GetBool() )
+		s_autoMission.SetEnabled( true );
 	// Csendes frissítésellenőrzés: csak új verzió esetén szól, és
 	// akkor is csak értesít; telepíteni a felhasználó dönt.
 	CheckForUpdate( false );
@@ -2888,6 +3244,7 @@ void AccessMod_ClientShutdown()
 	StopNavMovement();
 	s_nav.Reset();
 	s_navFollow = false;
+	StopAutomission( "kliens leállítása.", false );
 	s_mapWatch.Clear();
 	AccessModLog::Write( "AccessMod kliens leallitas." );
 	AccessModSpeech::Shutdown();
@@ -2918,6 +3275,16 @@ void AccessMod_ClientLevelInit( const char *pMapName )
 	s_useKeyWasDown = false;
 	s_actionRunner.Stop();
 	s_pendingMissionNav = false;
+	s_obstacleRequestTime = -100.0f;
+	s_diagnoseRequestTime = -100.0f;
+	if ( s_autoMission.Running() )
+	{
+		s_autoMission.OnMapChange();
+		s_autoMissionPendingStart = true;
+		s_autoMissionStepActive = false;
+		s_autoMissionStartDelay = 2.0f;
+		AccessModLog::Write( "Automission folytatodik az uj palyan." );
+	}
 	AccessModLog::Write( "Terkevaltas: fuggoben levo keresek es "
 		"kivalasztas torolve." );
 	AccessModMission::LoadForMap( s_gameDir.c_str(),
@@ -2935,8 +3302,11 @@ void AccessMod_ClientLevelInit( const char *pMapName )
 	if ( AccessModMission::HasSteps() )
 	{
 		AccessModMission::AnnounceCurrent( true );
-		SpeakIfEnabled( "Odavezetéshez nyomd meg a G billentyűt. "
-			"Jelenet alatt a mozgás szünetel, utána folytatódik.",
+		SpeakIfEnabled( s_autoMission.Running()
+			? "Automission fut: folytatom a következő "
+				"küldetésponttal. G újraindításával leállíthatod."
+			: "Odavezetéshez nyomd meg a G billentyűt. "
+				"Jelenet alatt a mozgás szünetel, utána folytatódik.",
 			AccessModSpeechQueue::PRIO_STATUS, false );
 	}
 }

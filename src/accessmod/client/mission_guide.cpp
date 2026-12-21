@@ -146,6 +146,15 @@ const AccessModMissionStep *AccessModMission::CurrentStep()
 	return &s_steps[(size_t)s_current];
 }
 
+const AccessModMissionStep *AccessModMission::NextStepPeek()
+{
+	if ( s_current < 0 || s_current + 1 >= (int)s_steps.size() )
+		return NULL;
+	return &s_steps[(size_t)s_current + 1];
+}
+
+bool AccessModMission::HasNextStep() { return NextStepPeek() != NULL; }
+
 void AccessModMission::AnnounceCurrent( bool withInstruction )
 {
 	const AccessModMissionStep *s = CurrentStep();

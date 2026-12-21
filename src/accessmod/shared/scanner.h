@@ -104,6 +104,32 @@ namespace AccessModScan
 		return s.find( part ) != std::string::npos;
 	}
 
+	inline std::string LowerStr( std::string s )
+	{
+		for ( size_t i = 0; i < s.size(); ++i )
+			if ( s[i] >= 'A' && s[i] <= 'Z' )
+				s[i] = (char)( s[i] - 'A' + 'a' );
+		return s;
+	}
+
+	// Üdítőautomata felismerése osztálytól függetlenül, modell- és
+	// entitásnév alapján. A HL2-ben a szokásos automata prop_physics
+	// (models/props_c17/vendingmachinesoda01a.mdl), Kleiner laborjának
+	// titkos ajtaja pedig ajtóosztályú változatként is előfordulhat;
+	// ezért nem elég az osztálynév, a modell dönt.
+	inline bool IsVendingMachine( const Object &o )
+	{
+		std::string model = LowerStr( o.modelName );
+		std::string name = LowerStr( o.entityName );
+		std::string cls = LowerStr( o.className );
+		return ContainsStr( model, "vendingmachine" ) ||
+			ContainsStr( model, "vending_machine" ) ||
+			ContainsStr( model, "soda_machine" ) ||
+			ContainsStr( name, "vending" ) ||
+			ContainsStr( name, "soda_machine" ) ||
+			cls == "vending_machine" || cls == "uditoautomata";
+	}
+
 	// Veszélyes osztályok/modell: robbanó hordó, lövegtorony, akna,
 	// gránát, tűz. A lövegtorony célzásnál ellenség, szkennerben
 	// veszélyként hangsúlyosabb.
@@ -218,6 +244,10 @@ namespace AccessModScan
 			return "npc_citizen";
 		if ( ContainsStr( model, "zombie" ) ) return "npc_zombie";
 		if ( ContainsStr( model, "headcrab" ) ) return "npc_headcrab";
+		if ( ContainsStr( model, "vendingmachine" ) ||
+			ContainsStr( model, "vending_machine" ) ||
+			ContainsStr( model, "soda_machine" ) )
+			return "vending_machine";
 		if ( ContainsStr( model, "hev" ) || ContainsStr( model, "suit" ) )
 			return "item_suit";
 		struct Map { const char *net; const char *cls; };
@@ -310,6 +340,8 @@ namespace AccessModScan
 			return CAT_ENEMY;
 		if ( isNpc && ( o.friendly || AccessModTarget::IsFriendlyClass( c ) ) )
 			return CAT_ALLY;
+		if ( IsVendingMachine( o ) )
+			return CAT_USABLE;
 		if ( IsDoorClass( c ) )
 			return CAT_DOOR;
 		if ( IsUsableClass( c ) )
@@ -332,7 +364,8 @@ namespace AccessModScan
 			return false;
 		if ( StartsWithStr( c, "npc_" ) )
 			return o.health > 0; // halott NPC nem érdekes
-		if ( IsHazard( o ) || IsDoorClass( c ) || IsUsableClass( c ) ||
+		if ( IsVendingMachine( o ) || IsHazard( o ) || IsDoorClass( c ) ||
+			IsUsableClass( c ) ||
 			IsPickupClass( c ) || IsObstacleClass( c ) )
 			return true;
 		return o.missionObjective;
@@ -371,6 +404,7 @@ namespace AccessModScan
 			c == "prop_physics_explosive" ) )
 			return "robbanó hordó (mozgatható, gravitációs fegyverrel)";
 		if ( c == "env_fire" ) return "tűz";
+		if ( IsVendingMachine( o ) ) return "üdítőautomata";
 		if ( c == "prop_door_rotating" || c == "func_door_rotating" )
 			return "ajtó";
 		if ( c == "func_door" ) return "tolóajtó";
@@ -546,6 +580,42 @@ namespace AccessModScan
 				return SortScore( a ) < SortScore( b );
 			} );
 		return out;
+	}
+
+	// Küldetéscél egyezése szkennerobjektummal. Az aliasok
+	// (vending_machine, crate, ladder, door) modellnév alapján is
+	// egyeznek, hogy az üdítőautomata küldetéscélként jelenjen meg
+	// akkor is, ha az osztálya prop_physics vagy ajtóosztály.
+	inline bool MatchesMissionTarget( const Object &o,
+		const std::string &targetClass, const std::string &targetName )
+	{
+		if ( !targetName.empty() && targetName != "-" &&
+			LowerStr( o.entityName ) == LowerStr( targetName ) )
+			return true;
+		if ( targetClass.empty() || targetClass == "-" )
+			return false;
+		if ( LowerStr( o.className ) == LowerStr( targetClass ) )
+			return true;
+		if ( targetClass == "vending_machine" ||
+			targetClass == "uditoautomata" )
+			return IsVendingMachine( o );
+		if ( targetClass == "crate" || targetClass == "box" )
+		{
+			std::string model = LowerStr( o.modelName );
+			return IsMovableProp( o.className ) &&
+				( ContainsStr( model, "crate" ) ||
+				  ContainsStr( model, "box" ) );
+		}
+		if ( targetClass == "ladder" )
+			return o.className == "func_useableladder" ||
+				o.className == "func_ladder";
+		if ( targetClass == "door" )
+			return IsDoorClass( o.className );
+		if ( targetClass == "item_suit" )
+			return o.className == "item_suit" ||
+				o.className == "item_hev" ||
+				ContainsStr( LowerStr( o.modelName ), "hev" );
+		return false;
 	}
 
 	// Szkenner-állapotgép: pillanatkép, szűrő, körbejárás, áttekintés,

@@ -171,6 +171,43 @@ int main()
 		assert( seq.phases.size() == 2 );
 		assert( Contains( seq.phases[1].announceHu, "Tovább követem" ) );
 	}
+
+	// Üdítőautomata célfeloldás és akciósor (0.9.6): modell alapján,
+	// prop_physics és ajtóváltozat közül a közelebbi nyer.
+	{
+		std::vector<AccessModGoal::Candidate> all;
+		all.push_back( Cand( "prop_physics", "vending1", 9, 0,
+			"models/props_c17/vendingmachinesoda01a.mdl" ) );
+		all.push_back( Cand( "func_door", "secret_door", 6, 10,
+			"models/props_c17/vendingmachinesoda01a_door.mdl" ) );
+		all.push_back( Cand( "prop_physics", "crate1", 2, 0,
+			"models/props_junk/wood_crate001a.mdl" ) );
+		AccessModGoal::Query q;
+		q.targetClass = "vending_machine"; q.targetName = "-";
+		q.action = "use"; q.stepId = "trainstation05_uditoautomata";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.entityName == "secret_door" );
+		assert( Contains( AccessModGoal::DescribeHu( r.best ),
+			"üdítőautomata" ) );
+
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			"trainstation05_uditoautomata", "use", "vending_machine",
+			"-", "Az üdítőautomata titkos ajtaja" );
+		assert( seq.scripted && seq.phases.size() == 5 );
+		assert( seq.phases[0].kind == AccessModAction::PHASE_NAV );
+		assert( seq.phases[0].targetClass == "vending_machine" );
+		assert( seq.phases[1].kind == AccessModAction::PHASE_USE );
+		assert( Contains( seq.phases[0].announceHu, "üdítőautomatához" ) );
+
+		// Kiválasztott üdítőautomata B-sora: odavezetés + használat.
+		AccessModScan::Object vending;
+		vending.className = "prop_physics";
+		vending.modelName = "models/props_c17/vendingmachinesoda01a.mdl";
+		seq = AccessModAction::SelectedSequence( vending );
+		assert( seq.phases.size() == 2 );
+		assert( seq.phases[1].kind == AccessModAction::PHASE_USE );
+		assert( Contains( seq.titleHu, "üdítőautomata" ) );
+	}
 	printf( "test_goal_action: OK\n" );
 	return 0;
 }

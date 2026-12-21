@@ -206,6 +206,18 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   érkezik meg, kliensoldali célkereséssel folytatja. Alyx
   követése B-vel és G-vel is dinamikus: újratervez, mellette
   várakozik, és bemondja, hol van Alyx.
+- **Üdítőautomata és automission (0.9.6).** Kleiner laborjának
+  titkos bejárata, az üdítőautomata modellnév alapján kerül be a
+  szkennerbe magyar névvel, küldetéscélként jelölve: **V** bemondja,
+  **G** odavezet hozzá, **B** odavezet, használja, megvárja a
+  nyitást, és átvezet a laborba Alyx után. A kézi segítségek
+  (G/B/V/Shift+V/N/O/E) minden esetben bemondással indulnak, vagy
+  pontos okot mondanak. Az **automission mód** kapcsolható
+  (Beállítások menü, alapból kikapcsolva, a kézi mód az
+  alapértelmezett): bekapcsolva a **G** egyszeri megnyomására a mod
+  végigvezet a küldetéspontokon, akciópontoknál a B rész-lépéseivel,
+  jelenet alatt szünetelve, harcban megállva és átadva az
+  irányítást; G újraindításával vagy mozgásbillentyűvel leállítható.
 - **Teszt-ugrás (0.9.3).** A **Shift+F12** vagy a kampánymenü
   „Teszt: ugrás a következő pályára” pontja a következő pályára ugrik,
   bemondással. Egyértelműen tesztfunkció, nem a normál játékmenet
