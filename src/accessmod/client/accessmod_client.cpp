@@ -1330,6 +1330,10 @@ static const char *s_menuKeyCommands[MENU_KEY_COUNT] =
 
 static int s_lastMenuPressedTick[MENU_KEY_COUNT] = { 0, 0, 0, 0 };
 static bool s_menuKeysSynced = false;
+// Nyitott menüben a fel/le nyíl, Enter és Escape is navigál (a
+// felhasználó természetes módon a nyilakkal próbálkozik). Ezeket is
+// pollinggal figyeljük, lenyomás-tick alapú élérzékeléssel.
+static int s_lastNavPressedTick[4] = { 0, 0, 0, 0 }; // fel, le, Enter, Escape
 
 // Induláskori automatikus menünyitás: a főmenüben az F2 bind nem jut
 // el a klienshez, ezért a bemondott menü a betöltési üzenet után,
@@ -1396,6 +1400,25 @@ static int MenuKeyPressedTick( int menuAction )
 	return tick;
 }
 
+// Teljes bemondás menünyitáskor: cím, sorszám, aktuális elem és a
+// navigációs billentyűk, hogy a felhasználó azonnal tudja, hogyan
+// lépjen tovább (nyilak/Enter/Escape és F3/F4/F5 egyaránt működik).
+static void AnnounceMenuOpen()
+{
+	std::string nextKey = AccessModKeys::KeyNameHu(
+		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_next" ) ) );
+	std::string selectKey = AccessModKeys::KeyNameHu(
+		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_select" ) ) );
+	std::string backKey = AccessModKeys::KeyNameHu(
+		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_back" ) ) );
+	std::string text = s_menu.AnnounceText() +
+		". Navigáció: fel és le nyíl, vagy " + nextKey +
+		" billentyű. Kiválasztás: Enter, vagy " + selectKey +
+		". Vissza: Escape, vagy " + backKey + ".";
+	AccessModLog::Write( "Menu megnyitas bemondasa: %s", text.c_str() );
+	AccessModSpeech::Speak( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
 static void ExecuteMenuKeyAction( int menuAction )
 {
 	switch ( menuAction )
@@ -1403,7 +1426,7 @@ static void ExecuteMenuKeyAction( int menuAction )
 	case MENU_KEY_OPEN:
 		s_autoOpenPending = false;
 		s_menu.Open();
-		AnnounceMenu();
+		AnnounceMenuOpen();
 		AccessModLog::Write( "Menu megnyitva (bemondott menu)." );
 		break;
 	case MENU_KEY_NEXT:
@@ -1498,6 +1521,66 @@ static ConCommand accessmod_menu_back( "accessmod_menu_back", CC_MenuBack, "Men�
 // főmenüben (GameUI) is megnyitható és kezelhető, ahol a bindelt
 // parancsok nem jutnak el a klienshez. A billentyűk a felhasználói
 // kiosztást követik, átkötés után azonnal az új billentyű érvényes.
+static void SyncNavKeyTicks()
+{
+	if ( !g_pInputSystem )
+		return;
+	s_lastNavPressedTick[0] = g_pInputSystem->GetButtonPressedTick( KEY_UPARROW );
+	s_lastNavPressedTick[1] = g_pInputSystem->GetButtonPressedTick( KEY_DOWNARROW );
+	s_lastNavPressedTick[2] = g_pInputSystem->GetButtonPressedTick( KEY_ENTER );
+	s_lastNavPressedTick[3] = g_pInputSystem->GetButtonPressedTick( KEY_ESCAPE );
+}
+
+// Fel/le nyíl, Enter, Escape nyitott bemondott menüben. Zárt menünél
+// csak szinkronizálunk, hogy egy korábbi lenyomás a menü megnyitásakor
+// ne lépjen azonnal tovább.
+static void UpdateNavKeys()
+{
+	if ( !g_pInputSystem )
+		return;
+	if ( !s_menu.IsOpen() )
+	{
+		SyncNavKeyTicks();
+		return;
+	}
+	static const ButtonCode_t codes[4] =
+		{ KEY_UPARROW, KEY_DOWNARROW, KEY_ENTER, KEY_ESCAPE };
+	static const char *names[4] = { "fel nyil", "le nyil", "Enter", "Escape" };
+	for ( int i = 0; i < 4; ++i )
+	{
+		int pressedTick = g_pInputSystem->GetButtonPressedTick( codes[i] );
+		if ( !AccessModMenuKeys::IsNewPress( pressedTick,
+				s_lastNavPressedTick[i] ) )
+			continue;
+		s_lastNavPressedTick[i] = pressedTick;
+		AccessModLog::Write( "Menu navigacio billentyu: %s tick=%d",
+			names[i], pressedTick );
+		if ( i == 0 )
+		{
+			s_menu.Move( -1 );
+			AnnounceMenu();
+		}
+		else if ( i == 1 )
+		{
+			s_menu.Move( 1 );
+			AnnounceMenu();
+		}
+		else if ( i == 2 )
+		{
+			ExecuteMenuAction( s_menu.Select() );
+		}
+		else
+		{
+			ExecuteMenuKeyAction( MENU_KEY_BACK );
+		}
+		if ( !s_menu.IsOpen() )
+		{
+			SyncNavKeyTicks();
+			break;
+		}
+	}
+}
+
 static void UpdateMenuKeys()
 {
 	if ( !g_pInputSystem || !s_initialized )
@@ -1509,6 +1592,7 @@ static void UpdateMenuKeys()
 		// rögzítés vége után se süsse el azonnal a menüakciót.
 		for ( int i = 0; i < MENU_KEY_COUNT; ++i )
 			s_lastMenuPressedTick[i] = MenuKeyPressedTick( i );
+		SyncNavKeyTicks();
 		return;
 	}
 	if ( !s_menuKeysSynced )
@@ -1543,6 +1627,7 @@ static void UpdateMenuKeys()
 			HandleMenuKeyAction( i, "polling", pressedTick );
 		}
 	}
+	UpdateNavKeys();
 }
 
 static void CC_Keys() { s_autoOpenPending = false; s_menu.SetKeyLayout( &s_keys ); s_menu.OpenKeys(); AnnounceMenu(); }
@@ -1625,8 +1710,10 @@ static void UpdateAutoOpenMenu( float frametime )
 		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_select" ) ) );
 	std::string backKey = AccessModKeys::KeyNameHu(
 		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_back" ) ) );
-	std::string text = s_menu.AnnounceText() + ". Léptetés: " + nextKey +
-		" billentyű, kiválasztás: " + selectKey + ", vissza: " + backKey +
+	std::string text = s_menu.AnnounceText() +
+		". Navigáció: fel és le nyíl, vagy " + nextKey +
+		" billentyű. Kiválasztás: Enter, vagy " + selectKey +
+		". Vissza: Escape, vagy " + backKey +
 		". Új játékhoz lépj a Játékválasztás pontra, és válaszd ki.";
 	AccessModLog::Write( "Automatikus menu bemondasa beszédre: %s", text.c_str() );
 	// interrupt=false: a menü bemondása sorba áll a betöltési üzenet

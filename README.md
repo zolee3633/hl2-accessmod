@@ -38,7 +38,8 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   megnyitható és kezelhető, ahol a bindelt parancsok nem jutnak el a
   klienshez. Induláskor a menü a betöltési üzenet után automatikusan
   megnyílik és bemondódik, így az új játék választásához nem kell
-  F2-t nyomni: F3 léptet, F4 választ, F5 vissza. A kampányt a mod a pályanév
+  F2-t nyomni: fel/le nyíl vagy F3 léptet, Enter vagy F4 választ,
+  Escape vagy F5 vissza. A kampányt a mod a pályanév
   előtagjából is felismeri (HL2: `d1_`/`d2_`/`d3_`, Episode One:
   `ep1_`, Episode Two: `ep2_`), és pályabetöltéskor bemondja.
 - Induláskor az NVDA magyarul bemondja a verziószámot is: „AccessMod
