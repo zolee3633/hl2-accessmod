@@ -210,6 +210,29 @@ int main()
 		gun.className = "weapon_physcannon";
 		assert( NameHu( gun ) == "gravitációs fegyver" );
 	}
+	{
+		// HEV ruha és felvehető tárgyak a szkennerben.
+		Object suit;
+		suit.className = "item_suit";
+		assert( IsInteresting( suit ) );
+		assert( Categorize( suit ) == CAT_PICKUP );
+		assert( NameHu( suit ) == "HEV ruha" );
+		Object suitProp;
+		suitProp.className = "prop_dynamic";
+		suitProp.modelName = "models/player/hev_suit.mdl";
+		assert( Categorize( suitProp ) == CAT_PICKUP );
+		assert( NameHu( suitProp ) == "HEV ruha" );
+		const char *pickups[] = { "item_healthkit", "item_healthvial",
+			"item_battery", "item_ammo_pistol", "weapon_crowbar",
+			"weapon_pistol", "item_suitcharger", "item_healthcharger" };
+		for ( int i = 0; i < 8; ++i )
+		{
+			Object o;
+			o.className = pickups[i];
+			assert( IsInteresting( o ) );
+			assert( !NameHu( o ).empty() );
+		}
+	}
 	printf( "test_scanner: OK\n" );
 	return 0;
 }

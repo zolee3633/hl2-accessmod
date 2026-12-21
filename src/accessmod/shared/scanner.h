@@ -187,7 +187,7 @@ namespace AccessModScan
 			return CAT_DOOR;
 		if ( IsUsableClass( c ) )
 			return CAT_USABLE;
-		if ( IsPickupClass( c ) )
+		if ( IsPickupClass( c ) || ContainsStr( o.modelName, "hev" ) )
 			return CAT_PICKUP;
 		if ( IsObstacleClass( c ) )
 			return CAT_OBSTACLE;
@@ -263,7 +263,7 @@ namespace AccessModScan
 		if ( c == "item_healthkit" ) return "elsősegélycsomag";
 		if ( c == "item_healthvial" ) return "életerő-fiola";
 		if ( c == "item_battery" ) return "ruhaenergia-cella";
-		if ( c == "item_suit" ) return "védőruha";
+		if ( c == "item_suit" || c == "item_hev" ) return "HEV ruha";
 		if ( StartsWithStr( c, "item_ammo" ) || StartsWithStr( c, "ammo_" ) )
 			return "lőszer";
 		if ( StartsWithStr( c, "item_box" ) ) return "lőszeres doboz";
@@ -281,6 +281,9 @@ namespace AccessModScan
 		if ( c == "weapon_stunstick" ) return "sokkolóbot";
 		if ( c == "weapon_alyxgun" ) return "Alyx pisztolya";
 		if ( StartsWithStr( c, "weapon_" ) ) return "fegyver";
+		if ( ContainsStr( o.modelName, "hev" ) ||
+			ContainsStr( o.modelName, "suit" ) )
+			return "HEV ruha";
 		if ( IsObstacleClass( c ) )
 		{
 			std::string model = o.modelName;

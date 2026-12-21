@@ -299,8 +299,22 @@ void AccessMod_SendScan()
 		}
 		objects = kept;
 	}
-	if ( objects.size() > 48 )
-		objects.resize( 48 );
+	// Felvehető/használható tárgy (pl. HEV ruha a laborban) soha ne
+	// essen ki a korlát miatt: a nem-akadály objektumokat megtartjuk,
+	// a teljes korlát 96.
+	if ( objects.size() > 96 )
+	{
+		std::vector<AccessModScan::Object> kept;
+		for ( size_t i = 0; i < objects.size() && kept.size() < 96; ++i )
+			if ( AccessModScan::Categorize( objects[i] ) !=
+				AccessModScan::CAT_OBSTACLE )
+				kept.push_back( objects[i] );
+		for ( size_t i = 0; i < objects.size() && kept.size() < 96; ++i )
+			if ( AccessModScan::Categorize( objects[i] ) ==
+				AccessModScan::CAT_OBSTACLE )
+				kept.push_back( objects[i] );
+		objects = kept;
+	}
 
 	CSingleUserRecipientFilter filter( pPlayer );
 	filter.MakeReliable();
