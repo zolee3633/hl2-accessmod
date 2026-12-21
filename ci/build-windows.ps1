@@ -17,7 +17,7 @@
 # nélkül) nem futott le; első CI-futáskor a napló alapján javítandó, ha kell.
 
 param(
-    [string]$Version = "0.8.1",
+    [string]$Version = "0.8.2",
     [string]$WorkDir = "$PSScriptRoot\..\build-work"
 )
 
