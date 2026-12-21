@@ -159,8 +159,7 @@ void AccessMod_SendTargets()
 				bool visible = pChar->IsAlive() && pPlayer->FVisible( pChar );
 				Vector center = pChar->WorldSpaceCenter();
 				Vector delta = center - eye;
-				float bearing = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
-					- eyeAngles.y;
+				float bearing = eyeAngles.y - atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f;
 				while ( bearing > 180.0f ) bearing -= 360.0f;
 				while ( bearing < -180.0f ) bearing += 360.0f;
 				int flags = 1;
@@ -296,8 +295,7 @@ void AccessMod_SendScan()
 		if ( o.distanceMeters > 80.0f )
 			continue;
 		Vector delta = center - eye;
-		o.bearingDeg = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
-			- eyeAngles.y;
+		o.bearingDeg = eyeAngles.y - atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f;
 		while ( o.bearingDeg > 180.0f ) o.bearingDeg -= 360.0f;
 		while ( o.bearingDeg < -180.0f ) o.bearingDeg += 360.0f;
 		o.heightDiffMeters = delta.z / 39.37f;
@@ -892,8 +890,7 @@ static std::vector<AccessModGoal::Candidate> AccessMod_CollectCandidates(
 		c.pos[0] = goal.x; c.pos[1] = goal.y; c.pos[2] = goal.z;
 		c.distanceMeters = start.DistTo( goal ) / 39.37f;
 		Vector delta = goal - start;
-		c.bearingDeg = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
-			- eyeAngles.y;
+		c.bearingDeg = eyeAngles.y - atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f;
 		while ( c.bearingDeg > 180.0f ) c.bearingDeg -= 360.0f;
 		while ( c.bearingDeg < -180.0f ) c.bearingDeg += 360.0f;
 		c.health = pEnt->GetHealth();

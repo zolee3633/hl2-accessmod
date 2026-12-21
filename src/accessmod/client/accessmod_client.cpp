@@ -721,7 +721,7 @@ static ConCommand accessmod_combat_mode( "accessmod_combat_mode", CC_CombatMode,
 // célzásnál. A végleges megoldás CreateMove hook és CUserCmd-írás lesz
 // (PLAN.md 6.2); akkor csak ez a végrehajtó réteg cserélődik.
 static AccessModScan::Scanner s_scanner;
-static int s_pendingScanAction = 0; // 1 áttekintés, 2 következő, 3 előző,
+static int s_pendingScanAction = -1; // -1 nincs függő kérés // 1 áttekintés, 2 következő, 3 előző,
 static float s_scanRequestTime = -100.0f; // szerverválasz watchdog (0.9.5)
 static bool s_useKeyWasDown = false; // E ajtóhasználat-bemondás (0.9.5)
 static float s_useCheckAt = -100.0f;
@@ -1076,12 +1076,12 @@ static void RequestScan( int pendingAction )
 
 static void UpdateScanWatchdog( float now )
 {
-	if ( s_pendingScanAction == 0 )
+	if ( s_pendingScanAction < 0 )
 		return;
 	if ( now - s_scanRequestTime < 3.0f )
 		return;
 	int action = s_pendingScanAction;
-	s_pendingScanAction = 0;
+	s_pendingScanAction = -1;
 	AccessModLog::Write(
 		"Szkenner watchdog: szervervalasz nem erkezett 3 mp-en "
 		"belul, action=%d", action );
@@ -1163,7 +1163,7 @@ static void __MsgFunc_AccessModScan( bf_read &msg )
 		(int)s_scanChunkAccum.size(), s_scanChunksExpected,
 		s_scanChunkRaw );
 	int action = s_pendingScanAction;
-	s_pendingScanAction = 0;
+	s_pendingScanAction = -1;
 	ProcessScanSnapshot( s_scanChunkAccum, action, s_scanChunkRaw,
 		"szerver" );
 }
@@ -2030,8 +2030,14 @@ static void CC_NavToggle()
 	// Automission bekapcsolva és nincs szkenner-kiválasztás: G
 	// egyszeri megnyomása végigvezet a küldetéspontokon (0.9.6).
 	// Kiválasztott objektumnál a kézi G élvez elsőbbséget.
-	if ( accessmod_automission.GetBool() && s_selectedScanId < 0 )
+	if ( accessmod_automission.GetBool() )
 	{
+		if ( s_selectedScanId >= 0 )
+		{
+			// Régi szkenner-kiválasztás ne kerülje meg az automissiont.
+			s_selectedScanId = -1;
+			AccessModLog::Write( "Automission: regi szkenner-kivalasztas torolve" );
+		}
 		if ( !s_autoMission.Enabled() )
 			s_autoMission.SetEnabled( true );
 		using namespace AccessModAutoMission;
@@ -3335,7 +3341,7 @@ void AccessMod_ClientLevelInit( const char *pMapName )
 	s_nav.Reset();
 	s_navFollow = false;
 	s_scanner.Reset();
-	s_pendingScanAction = 0;
+	s_pendingScanAction = -1;
 	// Térképváltás (pl. Alyx mentése, d1_trainstation_04 -> 05):
 	// minden függő kérés és kiválasztás érvénytelen az új pályán.
 	s_selectedScanId = -1;

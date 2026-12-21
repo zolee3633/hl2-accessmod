@@ -42,6 +42,7 @@
 		"duration_hint"	"kb. egy percig, ismétlődve"
 		"match_scene_contains"	"breen"
 		"major"			"1"
+		"pause_guidance"	"0"
 	}
 
 	"scene"

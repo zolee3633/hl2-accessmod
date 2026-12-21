@@ -9,7 +9,7 @@
 //
 // Frissítésellenőrzés: a közzétett verziófájl (GitHub release asset:
 // accessmod_latest_version.txt) egyszerű kulcs=érték szöveg:
-//   version=0.9.7
+//   version=0.9.8
 //   url=https://github.com/<tulajdonos>/<repo>/releases/latest
 //   notes_hu=Rövid magyar leírás az újdonságokról.
 // A letöltést M0-ban nem a mod végzi (a Source kliensben nincs kész
@@ -25,7 +25,7 @@
 #include <cstdlib>
 #include <string>
 
-#define ACCESSMOD_VERSION "0.9.7"
+#define ACCESSMOD_VERSION "0.9.8"
 
 namespace AccessModVersion
 {

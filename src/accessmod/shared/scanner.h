@@ -737,6 +737,7 @@ namespace AccessModScan
 
 		void Reset()
 		{
+			m_filter = FILTER_ALL;
 			m_snapshot.clear();
 			m_ordered.clear();
 			m_currentId = -1;

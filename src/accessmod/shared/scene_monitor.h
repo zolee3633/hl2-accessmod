@@ -144,7 +144,7 @@ namespace AccessModScene
 		// ismert jelenetnel alapbol igaz). now: masodperc (jatekido).
 		Decision OnStart( const std::string &key, bool known, bool major,
 			bool background, double now, bool suppressDescription = false,
-			bool minor = false )
+			bool minor = false, bool pauseGuidance = true )
 		{
 			m_now = now;
 			Decision d;
@@ -160,7 +160,7 @@ namespace AccessModScene
 			// Beszélő-követés leírástól függetlenül: ismert jelenet és
 			// kis jelenet (nag/loop) alatt is bemondjuk, ki beszél.
 			scene.tracked = known || minor;
-			scene.pause = known && major && !minor;
+			scene.pause = known && major && !minor && pauseGuidance;
 			if ( !alreadyActive )
 				scene.startTime = now;
 

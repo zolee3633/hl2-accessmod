@@ -38,7 +38,8 @@ struct SceneEntry
 	std::string matchSceneFile; // koreografiafájl (pontos illesztés)
 	std::string matchSceneContains; // koreografiafájl részlete (részleges illesztés)
 	bool major;                 // fontos, bemondandó jelenet
-	SceneEntry() : major( true ) {}
+	bool pauseGuidance;         // szüneteltesse-e az odavezetést
+	SceneEntry() : major( true ), pauseGuidance( true ) {}
 };
 
 static std::vector<SceneEntry> s_entries;
@@ -149,6 +150,8 @@ void AccessModSceneGuide::LoadForMap( const char *pGameDir, const char *pMapName
 			else if ( k == "match_scene_file" ) entry.matchSceneFile = v;
 			else if ( k == "match_scene_contains" ) entry.matchSceneContains = v;
 			else if ( k == "major" ) entry.major = ( v == "1" || v == "true" );
+			else if ( k == "pause_guidance" )
+				entry.pauseGuidance = ( v == "1" || v == "true" );
 		}
 		i = j;
 		if ( !entry.title.empty() || !entry.description.empty() )
@@ -291,7 +294,8 @@ void AccessModSceneGuide::HandleEvent( int type, const std::string &entityName,
 			s_activeSceneEntry[key] = entry->id;
 		AccessModScene::Decision d = s_monitor.OnStart( key, entry != NULL,
 			entry ? entry->major : true, background, now,
-			alreadyAnnounced, minor );
+			alreadyAnnounced, minor,
+			entry ? entry->pauseGuidance : true );
 		AccessModLog::Write(
 			"Jelenet illesztes: entitas=%s fajl=%s jelenet=%s kis=%d "
 			"hatter=%d mar_bemondva=%d bemond=%d",

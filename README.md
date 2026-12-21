@@ -206,6 +206,12 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   érkezik meg, kliensoldali célkereséssel folytatja. Alyx
   követése B-vel és G-vel is dinamikus: újratervez, mellette
   várakozik, és bemondja, hol van Alyx.
+- **Auditjavítások (0.9.8).** Az automission kapcsolója megmarad
+  újraindítás után (a cfg nem állítja vissza), a szkenner/célzás
+  iránybemondása nem tükrözött (jobbra valóban jobbra), Breen
+  közvetítése nem szünetelteti az odavezetést, régi szkenner-
+  kiválasztás nem kerüli meg az automissiont, a szkennerszűrő
+  pályaváltáskor visszaáll.
 - **Darabolt szerverüzenetek és jelenetjavítás (0.9.7).** A Source
   motor user message korlátja 255 bájt: a szkenner pillanatképét,
   az odavezetési útvonalat és a célpontlistát a szerver most
