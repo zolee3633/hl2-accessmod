@@ -961,6 +961,117 @@ static ConCommand accessmod_obstacle_request(
 	"Akadaly elotted: trace bemondas (0 lekerdezes, 1 auto, 2 utkozes)",
 	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 
+
+// Ajtóhasználat-bemondás (0.9.5): E megnyomásakor a kliens
+// accessmod_use_check 0 kérést küld, 0,7 mp múlva accessmod_use_check 1
+// ellenőrzést. A szerver trace-szel nézi, mi van a játékos előtt;
+// ajtónál eltárolja a helyzetet/szöget, az ellenőrzéskor a
+// változásból mondja: kinyitva, bezárva, vagy nem mozdult
+// (zárva van). Ha nincs használható tárgy, azt is bemondja.
+static int s_useDoorIndex = -1;
+static Vector s_useDoorOrigin;
+static QAngle s_useDoorAngles;
+static std::string s_useDoorClass;
+
+static bool AccessMod_IsDoorClass( const std::string &cls )
+{
+	return cls.find( "door" ) != std::string::npos ||
+		cls == "func_movelinear";
+}
+
+static void CC_UseCheck( const CCommand &args )
+{
+	int mode = args.ArgC() > 1 ? atoi( args[1] ) : 0;
+	AccessModLog::Write( "Szerver parancs megkapva: "
+		"accessmod_use_check mode=%d", mode );
+	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
+	if ( !pPlayer )
+		return;
+	std::vector<AccessModNav::Waypoint> empty;
+	Vector start = pPlayer->GetAbsOrigin();
+	if ( mode == 1 )
+	{
+		if ( s_useDoorIndex < 0 )
+			return;
+		CBaseEntity *pDoor = NULL;
+		for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt;
+			pEnt = gEntList.NextEnt( pEnt ) )
+			if ( pEnt->entindex() == s_useDoorIndex )
+			{
+				pDoor = pEnt;
+				break;
+			}
+		s_useDoorIndex = -1;
+		if ( !pDoor )
+			return;
+		Vector o = pDoor->GetAbsOrigin();
+		QAngle a = pDoor->GetAbsAngles();
+		float moved = o.DistTo( s_useDoorOrigin );
+		float turned = fabsf( a.y - s_useDoorAngles.y ) +
+			fabsf( a.x - s_useDoorAngles.x ) +
+			fabsf( a.z - s_useDoorAngles.z );
+		std::string detail;
+		if ( moved > 4.0f || turned > 3.0f )
+			detail = "Ajtó kinyitva.";
+		else
+			detail = "Az ajtó nem mozdult: zárva van, vagy "
+				"másik oldalról nyílik. Próbáld közelebbről, "
+				"szemben állva az E billentyűt.";
+		AccessModLog::Write( "Ajto ellenorzes: class=%s moved=%.1f "
+			"turned=%.1f uzenet=%s", s_useDoorClass.c_str(),
+			moved, turned, detail.c_str() );
+		AccessMod_SendPathMessage( pPlayer, empty, start, "ajtó", 4,
+			detail );
+		return;
+	}
+	AccessModObstacle::Hit front =
+		AccessMod_TraceObstacle( pPlayer, 0.0f, 2.5f );
+	s_useDoorIndex = -1;
+	if ( front.hit && AccessMod_IsDoorClass( front.className ) )
+	{
+		// Ajtó előttünk: eltároljuk, az ellenőrzés mondja az
+		// eredményt. A tényleges nyitást a játékos E-je végzi.
+		Vector eye = pPlayer->EyePosition();
+		QAngle angles = pPlayer->EyeAngles();
+		angles.x = 0.0f;
+		Vector forward;
+		AngleVectors( angles, &forward );
+		trace_t tr;
+		UTIL_TraceLine( eye, eye + forward * 100.0f, MASK_SOLID,
+			pPlayer, COLLISION_GROUP_NONE, &tr );
+		if ( tr.m_pEnt )
+		{
+			s_useDoorIndex = tr.m_pEnt->entindex();
+			s_useDoorOrigin = tr.m_pEnt->GetAbsOrigin();
+			s_useDoorAngles = tr.m_pEnt->GetAbsAngles();
+			s_useDoorClass = front.className;
+		}
+		AccessModLog::Write( "Ajto hasznalat: class=%s tav_m=%.1f",
+			front.className.c_str(), front.distanceMeters );
+		return; // bemondás az ellenőrzéskor (0,7 mp)
+	}
+	if ( front.hit && ( front.className.find( "button" ) !=
+			std::string::npos ||
+		front.className.find( "lever" ) != std::string::npos ||
+		front.className == "func_healthcharger" ||
+		front.className == "func_recharge" ) )
+	{
+		AccessMod_SendPathMessage( pPlayer, empty, start,
+			"használható tárgy", 4,
+			"Használható tárgy előtted: " +
+			AccessModObstacle::NameHu( front ) + "." );
+		return;
+	}
+	AccessMod_SendPathMessage( pPlayer, empty, start, "használat", 4,
+		"Nincs használható tárgy előtted. Fordulj az ajtó vagy "
+		"tárgy felé, menj közelebb, és nyomd meg újra az E "
+		"billentyűt." );
+}
+static ConCommand accessmod_use_check(
+	"accessmod_use_check", CC_UseCheck,
+	"Ajtohasznalat bemondasa (0 hasznalat, 1 ellenorzes)",
+	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
+
 static void CC_NavPath( const CCommand &args )
 {
 	AccessModLog::Write( "Szerver parancs megkapva: accessmod_nav_path "

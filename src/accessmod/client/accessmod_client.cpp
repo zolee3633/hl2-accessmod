@@ -698,6 +698,8 @@ static ConCommand accessmod_combat_mode( "accessmod_combat_mode", CC_CombatMode,
 static AccessModScan::Scanner s_scanner;
 static int s_pendingScanAction = 0; // 1 áttekintés, 2 következő, 3 előző,
 static float s_scanRequestTime = -100.0f; // szerverválasz watchdog (0.9.5)
+static bool s_useKeyWasDown = false; // E ajtóhasználat-bemondás (0.9.5)
+static float s_useCheckAt = -100.0f;
 // 4 odavezetés a küldetéscélhoz a pillanatkép alapján
 static AccessModNav::Controller s_nav;
 // Mozgásállapot a CreateMove hooknak (0.9.3): a navigáció és az
@@ -1435,6 +1437,24 @@ static void UpdateNavigation()
 	s_move.Clear();
 	UpdateMissionNavWatchdog( nowEarly );
 	UpdateScanWatchdog( nowEarly );
+	// Ajtóhasználat-bemondás (0.9.5): E megnyomására a szerver
+	// megnézi, mi van előttünk; 0,7 mp múlva ellenőrzi, kinyílt-e
+	// az ajtó. A nyitást maga a játék végzi az E-re.
+	{
+		bool useDown = g_pInputSystem &&
+			g_pInputSystem->IsButtonDown( KEY_E );
+		if ( useDown && !s_useKeyWasDown )
+		{
+			ExecServerCmd( "accessmod_use_check 0", true );
+			s_useCheckAt = nowEarly + 0.7f;
+		}
+		s_useKeyWasDown = useDown;
+		if ( s_useCheckAt > 0.0f && nowEarly >= s_useCheckAt )
+		{
+			s_useCheckAt = -100.0f;
+			ExecServerCmd( "accessmod_use_check 1", true );
+		}
+	}
 	UpdateActionAssist( nowEarly );
 	// Kovetes-mod: mozgo cel (Alyx) eseten idonkent ujrakeressuk a
 	// celt es ujratervezunk, akkor is, ha mar megerkeztunk hozza.
