@@ -193,7 +193,7 @@ diff --git a/src/game/client/in_main.cpp b/src/game/client/in_main.cpp
  #include "in_buttons.h"
  #include "input.h"
  #include "iviewrender.h"
-@@ -1287,6 +1288,9 @@ void CInput::CreateMove ( int sequence_number, float input_sample_frametime, bool active )
+@@ -1287,6 +1288,10 @@ void CInput::CreateMove ( int sequence_number, float input_sample_frametime, bool active )
  	}
  #endif
  
