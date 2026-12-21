@@ -1,4 +1,4 @@
 # Half-Life 2 AccessMod - telepitett verzio.
 # A telepitő frissiteskor ebbol olvassa ki a korabbi verzioszamot.
 # Ne szerkeszd kezzel.
-version=0.9.4
+version=0.9.5

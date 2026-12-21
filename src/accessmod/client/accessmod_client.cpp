@@ -20,7 +20,6 @@
 #include "../shared/version.h"
 #include "c_baseplayer.h"
 #include "c_baseentity.h"
-#include "cliententitylist.h" // cl_entitylist: kliensoldali szkenner
 #include "c_basecombatweapon.h"
 #include "igamesystem.h"
 #include "cdll_client_int.h"
@@ -698,6 +697,7 @@ static ConCommand accessmod_combat_mode( "accessmod_combat_mode", CC_CombatMode,
 // (PLAN.md 6.2); akkor csak ez a végrehajtó réteg cserélődik.
 static AccessModScan::Scanner s_scanner;
 static int s_pendingScanAction = 0; // 1 áttekintés, 2 következő, 3 előző,
+static float s_scanRequestTime = -100.0f; // szerverválasz watchdog (0.9.5)
 // 4 odavezetés a küldetéscélhoz a pillanatkép alapján
 static AccessModNav::Controller s_nav;
 // Mozgásállapot a CreateMove hooknak (0.9.3): a navigáció és az
@@ -843,80 +843,24 @@ static void StartActionPhase( float now );
 static std::vector<AccessModScan::Object> CollectClientScan(
 	int &rawCount )
 {
+	// 0.9.5 SÚLYOS HIBA javítása: a 0.9.4 kliensoldali
+	// entitáslista-gyűjtése (cl_entitylist, modellnév, világközép)
+	// V megnyomásakor kilépést/összeomlást okozott a játékban.
+	// A kliensoldali gyűjtést kikapcsoltuk: a szkenner kizárólag a
+	// szerveroldali pillanatképet használja a javított ServerCmd
+	// útvonalon. Ez a függvény szándékosan üres eredményt ad, hogy
+	// a rá épülő tartalékágak bemondott hibával záruljanak, ne
+	// összeomlással.
 	rawCount = 0;
-	std::vector<AccessModScan::Object> out;
-	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( !pPlayer || !cl_entitylist || !engine )
-		return out;
-	Vector eye = pPlayer->EyePosition();
-	QAngle view;
-	engine->GetViewAngles( view );
-	const AccessModMissionStep *step = AccessModMission::CurrentStep();
-	int highest = cl_entitylist->GetHighestEntityIndex();
-	for ( int i = 1; i <= highest; ++i )
+	static bool logged = false;
+	if ( !logged )
 	{
-		C_BaseEntity *pEnt = cl_entitylist->GetBaseEntity( i );
-		if ( !pEnt || pEnt == pPlayer )
-			continue;
-		++rawCount;
-		if ( pEnt->IsDormant() )
-			continue;
-		AccessModScan::Object o;
-		o.id = pEnt->entindex();
-		const char *netName = "";
-		if ( pEnt->GetClientClass() &&
-			pEnt->GetClientClass()->m_pNetworkName )
-			netName = pEnt->GetClientClass()->m_pNetworkName;
-		o.modelName = STRING( pEnt->GetModelName() );
-		o.className = AccessModScan::NormalizeClientClassName(
-			netName, o.modelName );
-		o.entityName = "";
-		o.health = pEnt->GetHealth();
-		if ( o.health <= 0 &&
-			AccessModScan::StartsWithStr( o.className, "npc_" ) )
-			o.health = 100; // kliensen nincs megbízható HP minden NPC-re
-		o.maxHealth = o.health;
-		o.friendly = AccessModTarget::IsFriendlyClass( o.className );
-		o.hostile = AccessModTarget::IsHostileClass( o.className );
-		o.visible = true; // kliensen nincs FVisible; nem állítjuk, hogy fal mögött van
-		if ( step && !step->targetClass.empty() &&
-			step->targetClass == o.className )
-			o.missionObjective = true;
-		if ( !AccessModScan::IsInteresting( o ) )
-			continue;
-		Vector center = pEnt->WorldSpaceCenter();
-		o.distanceMeters = eye.DistTo( center ) / 39.37f;
-		if ( o.distanceMeters > 80.0f )
-			continue;
-		Vector delta = center - eye;
-		o.bearingDeg = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
-			- view.y;
-		while ( o.bearingDeg > 180.0f ) o.bearingDeg -= 360.0f;
-		while ( o.bearingDeg < -180.0f ) o.bearingDeg += 360.0f;
-		o.heightDiffMeters = delta.z / 39.37f;
-		o.pos[0] = center.x;
-		o.pos[1] = center.y;
-		o.pos[2] = center.z;
-		out.push_back( o );
+		logged = true;
+		AccessModLog::Write(
+			"Kliensoldali szkennergyujtes kikapcsolva (0.9.5 "
+			"osszeomlas-javitas); szerveroldali szkenner hasznalata." );
 	}
-	// Emberek és felvehető/használható tárgyak soha ne essenek ki;
-	// akadályokból csak a legközelebbi 12 marad.
-	std::sort( out.begin(), out.end(),
-		[]( const AccessModScan::Object &a,
-			const AccessModScan::Object &b ) {
-			return AccessModScan::SortScore( a ) <
-				AccessModScan::SortScore( b );
-		} );
-	std::vector<AccessModScan::Object> kept;
-	int obstacles = 0;
-	for ( size_t i = 0; i < out.size() && kept.size() < 96; ++i )
-	{
-		if ( AccessModScan::Categorize( out[i] ) ==
-			AccessModScan::CAT_OBSTACLE && ++obstacles > 12 )
-			continue;
-		kept.push_back( out[i] );
-	}
-	return kept;
+	return std::vector<AccessModScan::Object>();
 }
 
 // Pillanatkép feldolgozása (kliens- vagy szerverforrásból):
@@ -1051,12 +995,36 @@ static void ProcessScanSnapshot(
 // üres szerverválasz nem törli a kliensoldali eredményt.
 static void RequestScan( int pendingAction )
 {
-	int rawCount = 0;
-	std::vector<AccessModScan::Object> snapshot =
-		CollectClientScan( rawCount );
-	ProcessScanSnapshot( snapshot, pendingAction, rawCount, "kliens" );
-	s_pendingScanAction = 0; // a szerverválasz csak frissít
+	// 0.9.5: csak szerveroldali szkenner. A V sosem okozhat
+	// kilépést: ha a szerverválasz 3 mp-en belül nem érkezik meg,
+	// a watchdog bemondott hibát ad (UpdateScanWatchdog).
+	s_pendingScanAction = pendingAction;
+	s_scanRequestTime = gpGlobals ? gpGlobals->curtime : 0.0f;
+	AccessModLog::Write( "Szkenner keres a szervernek: action=%d",
+		pendingAction );
+	if ( pendingAction == 1 )
+		SpeakIfEnabled( "Környezet vizsgálata folyamatban.",
+			AccessModSpeechQueue::PRIO_STATUS, false );
 	ExecServerCmd( "accessmod_scan_request", true );
+}
+
+static void UpdateScanWatchdog( float now )
+{
+	if ( s_pendingScanAction == 0 )
+		return;
+	if ( now - s_scanRequestTime < 3.0f )
+		return;
+	int action = s_pendingScanAction;
+	s_pendingScanAction = 0;
+	AccessModLog::Write(
+		"Szkenner watchdog: szervervalasz nem erkezett 3 mp-en "
+		"belul, action=%d", action );
+	if ( action == 1 || action == 2 || action == 3 )
+		SpeakIfEnabled(
+			"A szkenner nem kapott választ a játéktól. Lehet, hogy "
+			"még jelenet zajlik, vagy a karakter nincs játékban. "
+			"Próbáld újra a V billentyűt, az I diagnosztikát mond.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
 }
 
 static void __MsgFunc_AccessModScan( bf_read &msg )
@@ -1099,13 +1067,6 @@ static void __MsgFunc_AccessModScan( bf_read &msg )
 	}
 	AccessModLog::Write(
 		"Szkenner valasz a szervertol: %d objektum", count );
-	if ( snapshot.empty() && s_lastScanObjectCount > 0 )
-	{
-		AccessModLog::Write(
-			"Ures szerver-pillanatkep nem torli a kliensoldali "
-			"eredmenyt (%d objektum).", s_lastScanObjectCount );
-		return;
-	}
 	int action = s_pendingScanAction;
 	s_pendingScanAction = 0;
 	ProcessScanSnapshot( snapshot, action, count, "szerver" );
@@ -1473,6 +1434,7 @@ static void UpdateNavigation()
 	// a navigáció tölti ki, a CreateMove hook hajtja végre.
 	s_move.Clear();
 	UpdateMissionNavWatchdog( nowEarly );
+	UpdateScanWatchdog( nowEarly );
 	UpdateActionAssist( nowEarly );
 	// Kovetes-mod: mozgo cel (Alyx) eseten idonkent ujrakeressuk a
 	// celt es ujratervezunk, akkor is, ha mar megerkeztunk hozza.
@@ -2002,37 +1964,11 @@ static void CC_Diagnose()
 		step && !step->targetName.empty() ? step->targetName.c_str() : "-",
 		step && !step->action.empty() ? step->action.c_str() : "goto",
 		step ? step->id.c_str() : "-" );
-	// Kliensoldali diagnosztika azonnal: nyers entitásszám,
-	// szkennerobjektumok, emberek, legközelebbi ember. A szerver
-	// célfeloldása ezután érkezik külön bemondásban.
-	{
-		int rawCount = 0;
-		std::vector<AccessModScan::Object> snapshot =
-			CollectClientScan( rawCount );
-		int people = 0;
-		const AccessModScan::Object *nearestPerson = NULL;
-		for ( size_t i = 0; i < snapshot.size(); ++i )
-		{
-			if ( !AccessModScan::IsPersonClass( snapshot[i].className ) )
-				continue;
-			++people;
-			if ( !nearestPerson || snapshot[i].distanceMeters <
-				nearestPerson->distanceMeters )
-				nearestPerson = &snapshot[i];
-		}
-		std::string text = "Diagnosztika kliensoldalon: nyers "
-			"entitás " + std::to_string( rawCount ) +
-			", szkennerobjektum " +
-			std::to_string( (int)snapshot.size() ) +
-			", ember a közelben " + std::to_string( people ) + ".";
-		if ( nearestPerson )
-			text += " Legközelebbi ember: " +
-				AccessModScan::DescribeHu( *nearestPerson, true ) + ".";
-		text += " Szerveroldali célfeloldás kérése elküldve.";
-		SpeakIfEnabled( text,
-			AccessModSpeechQueue::PRIO_RESPONSE, true );
-		AccessModLog::Write( "Diagnosztika kliens: %s", text.c_str() );
-	}
+	// 0.9.5: kliensoldali entitásgyűjtés nincs (összeomlás-
+	// javítás); a diagnosztika a szerver célfeloldását kéri.
+	SpeakIfEnabled( "Diagnosztika kérése elküldve a játéknak.",
+		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	AccessModLog::Write( "Diagnosztika keres a szervernek." );
 	ExecServerCmd( cmd, true );
 }
 static ConCommand accessmod_diagnose( "accessmod_diagnose", CC_Diagnose,
