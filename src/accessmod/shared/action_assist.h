@@ -45,12 +45,21 @@ namespace AccessModAction
 		std::string targetName;  // név vagy minta, "-" ha nincs
 		std::string announceHu;  // rész-lépés bemondása induláskor
 		double duration;         // időzített fázis hossza másodpercben
+		bool hasTargetPos;       // rögzített célkoordináta (0.9.9)
+		float targetPos[3];
 		Phase() : kind( PHASE_ANNOUNCE ), targetClass( "-" ),
-			targetName( "-" ), duration( 0.0 ) {}
+			targetName( "-" ), duration( 0.0 ), hasTargetPos( false )
+		{
+			targetPos[0] = targetPos[1] = targetPos[2] = 0.0f;
+		}
 		Phase( int k, const std::string &announce, double dur = 0.0,
 			const std::string &cls = "-", const std::string &name = "-" )
 			: kind( k ), targetClass( cls ), targetName( name ),
-			  announceHu( announce ), duration( dur ) {}
+			  announceHu( announce ), duration( dur ),
+			  hasTargetPos( false )
+		{
+			targetPos[0] = targetPos[1] = targetPos[2] = 0.0f;
+		}
 	};
 
 	struct Sequence
@@ -67,10 +76,62 @@ namespace AccessModAction
 		return Phase( PHASE_NAV, announce, 0.0, cls, name );
 	}
 
+	// Rögzített koordinátájú odavezetés: nem mozgó entitást követ,
+	// ezért újratervezéskor sem vált célt (0.9.9, vasútállomás).
+	inline Phase NavPos( float x, float y, float z,
+		const std::string &announce )
+	{
+		Phase p( PHASE_NAV, announce );
+		p.hasTargetPos = true;
+		p.targetPos[0] = x;
+		p.targetPos[1] = y;
+		p.targetPos[2] = z;
+		return p;
+	}
+
 	// Szkriptelt sorok a HL2 nyitó szakasz lépéseihez, lépés-id alapján.
 	inline bool ScriptedForStep( const std::string &stepId, Sequence &out )
 	{
 		out.scripted = true;
+		// Vasútállomás-kijutás rögzített célokkal (0.9.9). A
+		// koordináták a felhasználói naplók entitás- és
+		// játékospozícióiból származnak: utasok a peronon/csarnokban,
+		// poggyászos utas az ellenőrzésnél, pályakijárat. Az utas-
+		// entitás cél újratervezéskor célt váltott és bolyongást
+		// okozott, ezért itt rögzített pontokra vezetünk.
+		if ( stepId == "trainstation01_szallj_le" )
+		{
+			out.titleHu = "Szállj le a vonatról";
+			out.phases.push_back( NavPos( -4886.0f, -1200.0f, -32.0f,
+				"Kijutás a vonatból a peronra, rögzített célpontra "
+				"vezetlek az utasok közé." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Kint vagy a peronon, az utasok között. A következő "
+				"küldetéspont a csarnok." ) );
+			return true;
+		}
+		if ( stepId == "trainstation01_csarnok" )
+		{
+			out.titleHu = "Menj át a pályaudvar csarnokán";
+			out.phases.push_back( NavPos( -3960.0f, -1438.0f, -32.0f,
+				"Át a csarnokon a forgókapuk felé, rögzített "
+				"célpontra vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Átértél a csarnokon. A következő küldetéspont az "
+				"ellenőrzés." ) );
+			return true;
+		}
+		if ( stepId == "trainstation01_ellenorzes" )
+		{
+			out.titleHu = "Haladj az ellenőrzés felé";
+			out.phases.push_back( NavPos( -3994.0f, -1689.0f, -32.0f,
+				"Az ellenőrzés sorához vezetlek, rögzített "
+				"célpontra." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Az ellenőrzésnél vagy. Ha egy rendőr félrehív, "
+				"kövesd: ez a történet része." ) );
+			return true;
+		}
 		if ( stepId == "trainstation01_raktar_ablak" )
 		{
 			out.titleHu = "Ki az ablakon a raktárból";

@@ -42,6 +42,8 @@
 		"hint3"			"Haladj előre a kocsiban, amíg ki nem érsz a peronra. Ha falba ütközöl, fordulj kissé, és próbáld újra. A peronon nyomd meg az F12-t."
 		"action"		"goto"
 		"target_class"	"npc_citizen"
+		"target_pos"	"-4886 -1200 -32"
+		"radius"		"160"
 		"combat"		"0"
 	}
 
@@ -55,6 +57,8 @@
 		"hint3"			"Menj előre, amíg forgókapuhoz nem érsz. Ha elakadsz, az F7 megismétli a feladatot, az F8 egyre részletesebb segítséget ad. A kapunál nyomd meg az F12-t."
 		"action"		"goto"
 		"target_class"	"npc_citizen"
+		"target_pos"	"-3960 -1438 -32"
+		"radius"		"160"
 		"combat"		"0"
 	}
 
@@ -66,8 +70,10 @@
 		"hint1"			"A cél: átjutni az ellenőrzésen."
 		"hint2"			"Állj a sorba az utasok mögé, és haladj velük együtt előre."
 		"hint3"			"Kövesd az utasokat a kapukon át. Ha egy katona félrehív egy szobába, menj be vele: ott egy ismerős vár rád. A következő pályaszakaszon Barney és később Alyx jelenetei következnek; azokat is külön jelzi majd a mod."
-		"action"		"follow"
+		"action"		"goto"
 		"target_class"	"npc_citizen"
+		"target_pos"	"-3994 -1689 -32"
+		"radius"		"160"
 		"combat"		"0"
 	}
 

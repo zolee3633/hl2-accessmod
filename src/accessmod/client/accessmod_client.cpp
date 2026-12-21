@@ -1355,6 +1355,20 @@ static void StartActionPhase( float now )
 		s_nav.SetGoalRadiusMeters( s_navFollow ? 2.0f : 1.4f );
 		AccessModLog::Write( "Akciosegitseg odavezetes: kovetes=%d cel=%s",
 			s_navFollow ? 1 : 0, phase->targetClass.c_str() );
+		if ( phase->hasTargetPos )
+		{
+			// Rögzített célpont (0.9.9, vasútállomás): nem mozgó
+			// entitást követünk, újratervezéskor sem vált célt.
+			s_navFollow = false;
+			AccessModLog::Write(
+				"Akciosegitseg rogzitett cel: %.0f %.0f %.0f",
+				phase->targetPos[0], phase->targetPos[1],
+				phase->targetPos[2] );
+			StartNavTo( AccessModNav::Vec3( phase->targetPos[0],
+				phase->targetPos[1], phase->targetPos[2] ),
+				step ? step->title : std::string( "a következő szakasz" ) );
+			return;
+		}
 		RequestMissionNav( phase->targetClass, phase->targetName,
 			s_navFollow ? "follow" :
 				( step ? step->action : "goto" ),
@@ -1809,6 +1823,7 @@ static void UpdateNavigation()
 	}
 	s_navLastFrameTime = now;
 	s_move.forward = s_move.forward || decision.forward;
+	s_move.back = s_move.back || decision.backward;
 	s_move.strafeLeft = s_move.strafeLeft || decision.strafeLeft;
 	s_move.strafeRight = s_move.strafeRight || decision.strafeRight;
 	s_move.jump = s_move.jump || decision.jump;
@@ -1818,11 +1833,14 @@ static void UpdateNavigation()
 		s_navLastLog = now;
 		AccessModLog::Write(
 			"Odavezetes haladas: allapot=%d utpont=%d/%d jatekos=%.0f %.0f %.0f "
-			"cel=%.0f %.0f %.0f elore=%d lassu=%d",
+			"cel=%.0f %.0f %.0f elore=%d hatra=%d lassu=%d hatralevo_m=%.1f",
 			decision.state, (int)s_nav.WaypointIndex() + 1,
 			(int)s_nav.WaypointCount(), origin.x, origin.y, origin.z,
 			s_nav.GoalPos().x, s_nav.GoalPos().y, s_nav.GoalPos().z,
-			decision.forward ? 1 : 0, decision.walk ? 1 : 0 );
+			decision.forward ? 1 : 0, decision.backward ? 1 : 0,
+			decision.walk ? 1 : 0,
+			s_nav.RemainingMeters( AccessModNav::Vec3(
+				origin.x, origin.y, origin.z ) ) );
 	}
 	if ( decision.use )
 		s_move.use = true;

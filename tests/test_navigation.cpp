@@ -197,19 +197,21 @@ int main()
 		assert( Contains( d.messageHu, "Elakadtam" ) );
 		assert( !d.forward );
 		d = c.Update( 3.6, Vec3( 0, 0, 0 ), 0.0f, false );
+		assert( c.GetState() == STATE_RECOVER_BACK );
+		d = c.Update( 4.2, Vec3( 0, 0, 0 ), 0.0f, false );
 		assert( c.GetState() == STATE_RECOVER_STRAFE );
-		d = c.Update( 3.7, Vec3( 0, 0, 0 ), 0.0f, false );
+		d = c.Update( 4.3, Vec3( 0, 0, 0 ), 0.0f, false );
 		assert( d.strafeLeft || d.strafeRight );
-		d = c.Update( 4.4, Vec3( 0, 0, 0 ), 0.0f, false );
+		d = c.Update( 5.0, Vec3( 0, 0, 0 ), 0.0f, false );
 		assert( c.GetState() == STATE_RECOVER_JUMP );
-		d = c.Update( 4.5, Vec3( 0, 0, 0 ), 0.0f, false );
+		d = c.Update( 5.1, Vec3( 0, 0, 0 ), 0.0f, false );
 		assert( d.jump && d.forward );
-		d = c.Update( 5.2, Vec3( 0, 0, 0 ), 0.0f, false );
+		d = c.Update( 5.8, Vec3( 0, 0, 0 ), 0.0f, false );
 		assert( c.GetState() == STATE_MOVING );
 		// Továbbra sem mozdulunk: második és harmadik elakadás után
 		// újratervezést kér a vezérlő.
 		bool replan = false;
-		for ( double t = 5.3; t < 30.0 && !replan; t += 0.4 )
+		for ( double t = 5.9; t < 40.0 && !replan; t += 0.4 )
 		{
 			d = c.Update( t, Vec3( 0, 0, 0 ), 0.0f, false );
 			if ( d.requestReplan )
@@ -295,7 +297,8 @@ int main()
 			if ( c.GetState() == STATE_FAILED )
 			{
 				failed = true;
-				assert( Contains( d.messageHu, "Nem tudok továbbjutni" ) );
+				assert( Contains( d.messageHu, "Nem tudok továbbjutni" ) ||
+					Contains( d.messageHu, "Bolyongást" ) );
 				break;
 			}
 		}
@@ -328,6 +331,73 @@ int main()
 		assert( Contains( d.messageHu, "egyenes" ) );
 		d = c.Update( 4.0, player, 0.0f, false );
 		assert( !d.requestStraightLine );
+	}
+
+	// Bolyongás-észlelés (0.9.9): mozgunk körbe, a hátralévő
+	// távolság nem csökken -> bemondott újratervezés, végül
+	// bemondott leállás, nem végtelen körbejárás.
+	{
+		Controller c;
+		c.Configure( 0.0 );
+		c.BeginPlanning( Vec3( 4000, 0, 0 ), "peron", 0.0 );
+		std::vector<Waypoint> path;
+		path.push_back( Waypoint( Vec3( 4000, 0, 0 ), WP_GOAL ) );
+		c.SetPath( path, 0.0, Vec3( 0, 0, 0 ) );
+		bool wanderReplan = false;
+		bool failed = false;
+		for ( double t = 0.0; t < 400.0; t += 0.5 )
+		{
+			// Körbe mozgás: a pozíció változik (nincs elakadás),
+			// de a céltól való távolság nem csökken érdemben.
+			float ang = (float)t * 0.9f;
+			Vec3 pos( 200.0f * std::cos( ang ),
+				200.0f * std::sin( ang ), 0.0f );
+			Decision d = c.Update( t, pos, 0.0f, false );
+			if ( d.requestReplan &&
+				Contains( d.messageHu, "Bolyongást" ) )
+			{
+				wanderReplan = true;
+				c.SetPath( path, t, pos, true );
+			}
+			if ( c.GetState() == STATE_FAILED )
+			{
+				failed = true;
+				assert( Contains( d.messageHu, "Bolyongást" ) );
+				break;
+			}
+		}
+		assert( wanderReplan );
+		assert( failed );
+	}
+
+	// Oldalirányú korrekció és hátralépéses helyreállítás (0.9.9).
+	{
+		Controller c;
+		c.Configure( 0.0 );
+		c.BeginPlanning( Vec3( 0, 2000, 0 ), "cél", 0.0 );
+		std::vector<Waypoint> path;
+		path.push_back( Waypoint( Vec3( 0, 2000, 0 ), WP_GOAL ) );
+		c.SetPath( path, 0.0, Vec3( 0, 0, 0 ) );
+		// Cél balra (yaw 90), nézés előre (yaw 0): előre nincs
+		// (szöghiba > 50), fordulás kell.
+		Decision d = c.Update( 0.1, Vec3( 0, 0, 0 ), 0.0f, false );
+		assert( !d.forward && d.hasDesiredYaw );
+		// Nézés 60 fok: szöghiba 30, előre + bal oldalazás.
+		d = c.Update( 0.2, Vec3( 0, 0, 0 ), 60.0f, false );
+		assert( d.forward && d.strafeLeft && !d.strafeRight );
+		// Elakadás: stop -> hátralépés -> oldalazás -> ugrás.
+		c.BeginPlanning( Vec3( 2000, 0, 0 ), "cél", 10.0 );
+		std::vector<Waypoint> path2;
+		path2.push_back( Waypoint( Vec3( 2000, 0, 0 ), WP_GOAL ) );
+		c.SetPath( path2, 10.0, Vec3( 0, 0, 0 ) );
+		d = c.Update( 13.0, Vec3( 0, 0, 0 ), 0.0f, false );
+		assert( c.GetState() == STATE_RECOVER_STOP );
+		d = c.Update( 13.6, Vec3( 0, 0, 0 ), 0.0f, false );
+		assert( c.GetState() == STATE_RECOVER_BACK );
+		d = c.Update( 13.7, Vec3( 0, 0, 0 ), 0.0f, false );
+		assert( d.backward && !d.forward );
+		d = c.Update( 14.2, Vec3( 0, 0, 0 ), 0.0f, false );
+		assert( c.GetState() == STATE_RECOVER_STRAFE );
 	}
 
 	printf( "test_navigation: OK\n" );

@@ -206,6 +206,14 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   érkezik meg, kliensoldali célkereséssel folytatja. Alyx
   követése B-vel és G-vel is dinamikus: újratervez, mellette
   várakozik, és bemondja, hol van Alyx.
+- **Vasútállomás-kijutás (0.9.9).** A vonat -> peron -> csarnok ->
+  ellenőrzés lánc rögzített célpontokra vezet (nem mozgó utas-
+  entitásra, ami újratervezéskor célt váltott). Az útvonal-
+  egyszerűsítés játékosméretű hull-trace-szel és kanyarvédelemmel
+  dolgozik, rálátás nélküli node-bekötés nem vezet falon át.
+  Bolyongás-észlelés: ha a hátralévő távolság nem csökken, bemondott
+  újratervezés, végül bemondott leállás; elakadáskor hátralépés,
+  oldalazás és ugrás, oldalirányú korrekcióval.
 - **Auditjavítások (0.9.8).** Az automission kapcsolója megmarad
   újraindítás után (a cfg nem állítja vissza), a szkenner/célzás
   iránybemondása nem tükrözött (jobbra valóban jobbra), Breen

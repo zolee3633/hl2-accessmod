@@ -350,6 +350,7 @@ namespace AccessModNav
 		STATE_RECOVER_STOP,  // elakadás: megállás
 		STATE_RECOVER_STRAFE,// elakadás: oldalazás
 		STATE_RECOVER_JUMP,  // elakadás: ugrás előre
+		STATE_RECOVER_BACK,  // elakadás: hátralépés akadálytól (0.9.9)
 		STATE_PAUSED_SCENE,  // jelenet alatt szünet
 		STATE_ARRIVED,
 		STATE_FAILED
@@ -358,6 +359,7 @@ namespace AccessModNav
 	struct Decision
 	{
 		bool forward;
+		bool backward;       // hátralépés elakadáskor (0.9.9)
 		bool strafeLeft;
 		bool strafeRight;
 		bool jump;
@@ -370,7 +372,7 @@ namespace AccessModNav
 		std::string messageHu; // bemondandó szöveg, ha nem üres
 		int state;           // State
 		Decision()
-			: forward( false ), strafeLeft( false ), strafeRight( false ),
+			: forward( false ), backward( false ), strafeLeft( false ), strafeRight( false ),
 			  jump( false ), walk( false ), use( false ), hasDesiredYaw( false ),
 			  desiredYawDeg( 0.0f ), requestReplan( false ),
 			  requestStraightLine( false ),
@@ -405,7 +407,9 @@ namespace AccessModNav
 			  m_recoveries( 0 ), m_replans( 0 ), m_goalRadiusMeters( 1.4f ),
 			  m_strafeRight( true ),
 			  m_useSent( false ), m_planningFallbackSent( false ), m_lastProgressAnnounce( -1000.0 ),
-			  m_progressInterval( 15.0 ), m_unitsPerMeter( 39.37f ) {}
+			  m_progressInterval( 15.0 ), m_unitsPerMeter( 39.37f ),
+			  m_bestRemainingMeters( 1e9f ), m_bestRemainingTime( 0.0 ),
+			  m_wanderReplans( 0 ) {}
 
 		int GetState() const { return m_state; }
 		bool IsActive() const
@@ -441,6 +445,9 @@ namespace AccessModNav
 			m_recoveries = 0;
 			if ( !quiet )
 				m_replans = 0;
+			m_bestRemainingMeters = 1e9f;
+			m_bestRemainingTime = now;
+			m_wanderReplans = 0;
 			m_state = STATE_PLANNING;
 			m_stateSince = now;
 			m_planningFallbackSent = false;
@@ -478,6 +485,8 @@ namespace AccessModNav
 			m_state = STATE_MOVING;
 			m_stateSince = now;
 			ResetAnchor( now, playerPos );
+			m_bestRemainingMeters = RemainingMeters( playerPos );
+			m_bestRemainingTime = now;
 			char buf[512];
 			float meters = RemainingMeters( playerPos );
 			if ( quiet )
@@ -620,6 +629,7 @@ namespace AccessModNav
 
 			// Elakadás-helyreállítás lépcsői.
 			if ( m_state == STATE_RECOVER_STOP ||
+				m_state == STATE_RECOVER_BACK ||
 				m_state == STATE_RECOVER_STRAFE ||
 				m_state == STATE_RECOVER_JUMP )
 			{
@@ -629,6 +639,16 @@ namespace AccessModNav
 					if ( elapsed < 0.1 )
 						d.use = true; // hatha ajto all elottunk
 					if ( elapsed >= 0.5 )
+						EnterState( STATE_RECOVER_BACK, now );
+				}
+				else if ( m_state == STATE_RECOVER_BACK )
+				{
+					// Hátralépés az akadálytól, hogy az oldalazás
+					// ne fal mentén csússzon (0.9.9).
+					d.backward = true;
+					if ( m_strafeRight ) d.strafeRight = true;
+					else d.strafeLeft = true;
+					if ( elapsed >= 0.45 )
 						EnterState( STATE_RECOVER_STRAFE, now );
 				}
 				else if ( m_state == STATE_RECOVER_STRAFE )
@@ -692,6 +712,59 @@ namespace AccessModNav
 			d.forward = std::fabs( yawErr ) < 50.0f;
 			// Cel/utpont kozeleben lassitunk, hogy ne fussunk tul rajta.
 			d.walk = d.forward && dist2d < 2.5f * m_unitsPerMeter;
+			// Oldalirányú korrekció: ha a cél nem pontosan előttünk
+			// van, oldalazva is közelítünk, így nem csúszunk fal
+			// mentén az útpont mellé (0.9.9). Source yaw: a cél
+			// balra van, ha a szöghiba pozitív.
+			if ( d.forward && yawErr > 18.0f )
+				d.strafeLeft = true;
+			else if ( d.forward && yawErr < -18.0f )
+				d.strafeRight = true;
+
+			// Bolyongás-észlelés (0.9.9): mozgunk, de a hátralévő
+			// távolság 7 másodperce nem csökken érdemben, vagy
+			// 3 méterrel nőtt a legjobb értékhez képest. Ilyenkor
+			// bemondással újratervezést kérünk ahelyett, hogy a
+			// karakter körbe-körbe járna akadályok között.
+			{
+				float remaining = RemainingMeters( playerPos );
+				if ( remaining < m_bestRemainingMeters - 0.5f )
+				{
+					m_bestRemainingMeters = remaining;
+					m_bestRemainingTime = now;
+				}
+				else if ( now - m_bestRemainingTime >= 7.0 &&
+					( remaining > m_bestRemainingMeters + 1.0f ||
+					  now - m_bestRemainingTime >= 12.0 ) )
+				{
+					m_bestRemainingMeters = remaining;
+					m_bestRemainingTime = now;
+					++m_wanderReplans;
+					d.forward = false;
+					d.strafeLeft = d.strafeRight = false;
+					d.state = m_state;
+					if ( m_wanderReplans > 3 )
+					{
+						m_state = STATE_FAILED;
+						d.state = m_state;
+						d.messageHu =
+							"Bolyongást észleltem: a távolság a céltól "
+							"nem csökken. Az odavezetés leállt, hogy ne "
+							"járj körbe. Cél: " + m_goalName +
+							". Nyomd meg az O billentyűt az akadályokhoz, "
+							"a V billentyűt a környezethez, vagy a G "
+							"billentyűt az új odavezetéshez.";
+						return d;
+					}
+					d.requestReplan = true;
+					d.messageHu =
+						"Bolyongást észleltem: nem közeledünk a célhoz, "
+						"ezért új útvonalat tervezek. Még körülbelül " +
+						std::to_string( (int)std::floor( remaining + 0.5f ) ) +
+						" méter van hátra.";
+					return d;
+				}
+			}
 
 			// Elakadásészlelés: ha 2,5 másodperc alatt alig mozdultunk
 			// az anchorponthoz képest, helyreállítás indul. Három
@@ -771,6 +844,8 @@ namespace AccessModNav
 		void AdvanceWaypoint( double now, const Vec3 &playerPos )
 		{
 			++m_waypointIndex;
+			m_bestRemainingMeters = 1e9f;
+			m_bestRemainingTime = now;
 			m_recoveries = 0;
 			m_replans = 0;
 			ResetAnchor( now, playerPos );
@@ -798,5 +873,8 @@ namespace AccessModNav
 		double m_lastProgressAnnounce;
 		double m_progressInterval;
 		float m_unitsPerMeter;
+		float m_bestRemainingMeters;
+		double m_bestRemainingTime;
+		int m_wanderReplans;
 	};
 }

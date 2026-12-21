@@ -229,6 +229,26 @@ int main()
 		assert( r.found && r.best.className == "npc_kleiner" );
 		assert( Contains( r.reasonHu, "nem található" ) );
 	}
+	// Vasútállomás-kijutás rögzített célokkal (0.9.9): nem mozgó
+	// utas-entitást követünk, a célkoordináta a naplókból való.
+	{
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			"trainstation01_szallj_le", "goto", "npc_citizen", "-",
+			"Szállj le a vonatról" );
+		assert( seq.scripted && seq.phases.size() == 2 );
+		assert( seq.phases[0].kind == AccessModAction::PHASE_NAV );
+		assert( seq.phases[0].hasTargetPos );
+		assert( seq.phases[0].targetPos[0] == -4886.0f );
+		assert( Contains( seq.phases[0].announceHu, "peronra" ) );
+		seq = AccessModAction::Build( "trainstation01_csarnok",
+			"goto", "npc_citizen", "-", "Csarnok" );
+		assert( seq.scripted && seq.phases[0].hasTargetPos );
+		assert( seq.phases[0].targetPos[0] == -3960.0f );
+		seq = AccessModAction::Build( "trainstation01_ellenorzes",
+			"goto", "npc_citizen", "-", "Ellenőrzés" );
+		assert( seq.scripted && seq.phases[0].hasTargetPos );
+		assert( seq.phases[0].targetPos[0] == -3994.0f );
+	}
 	printf( "test_goal_action: OK\n" );
 	return 0;
 }

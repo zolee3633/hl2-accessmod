@@ -482,6 +482,20 @@ static bool AccessMod_HasLineOfSight( const Vector &from, const Vector &to,
 	return tr.fraction >= 0.99f;
 }
 
+// Játékosméretű hull-trace: az útvonal-egyszerűsítés csak akkor
+// hagyhat ki útpontot, ha a játékos teste is átfér az egyenes
+// szakaszon, nem csak egy vékony vonal az ülések/falak felett
+// (0.9.9, vasútállomás-bolyongás javítása).
+static bool AccessMod_HasHullClearance( const Vector &from,
+	const Vector &to, CBasePlayer *pPlayer )
+{
+	trace_t tr;
+	UTIL_TraceHull( from, to, Vector( -16.0f, -16.0f, 0.0f ),
+		Vector( 16.0f, 16.0f, 72.0f ), MASK_SOLID, pPlayer,
+		COLLISION_GROUP_NONE, &tr );
+	return tr.fraction >= 0.99f;
+}
+
 static void AccessMod_SendPathMessage( CBasePlayer *pPlayer,
 	const std::vector<AccessModNav::Waypoint> &waypoints,
 	const Vector &goal, const std::string &goalNameHu, int source,
@@ -577,10 +591,29 @@ static std::vector<AccessModNav::Waypoint> AccessMod_SimplifyPath(
 	for ( size_t i = 2; i < path.size(); ++i )
 	{
 		bool keepMiddle = path[i - 1].kind != AccessModNav::WP_NORMAL;
+		// Éles kanyar vagy hosszú szakasz köztes pontját megtartjuk:
+		// a sarkok átvágása falnak/ülésnek vezette a karaktert.
+		AccessModNav::Vec3 segA(
+			path[i - 1].pos.x - path[anchor].pos.x,
+			path[i - 1].pos.y - path[anchor].pos.y, 0.0f );
+		AccessModNav::Vec3 segB(
+			path[i].pos.x - path[i - 1].pos.x,
+			path[i].pos.y - path[i - 1].pos.y, 0.0f );
+		float lenA = AccessModNav::Dist2D( segA, AccessModNav::Vec3() );
+		float lenB = AccessModNav::Dist2D( segB, AccessModNav::Vec3() );
+		if ( lenA > 12.0f * 39.37f || lenB > 12.0f * 39.37f )
+			keepMiddle = true;
+		if ( lenA > 1.0f && lenB > 1.0f )
+		{
+			float dot = ( segA.x * segB.x + segA.y * segB.y ) /
+				( lenA * lenB );
+			if ( dot < 0.82f ) // ~35 foknál élesebb kanyar
+				keepMiddle = true;
+		}
 		Vector a( path[anchor].pos.x, path[anchor].pos.y,
-			path[anchor].pos.z + 36.0f );
-		Vector b( path[i].pos.x, path[i].pos.y, path[i].pos.z + 36.0f );
-		if ( keepMiddle || !AccessMod_HasLineOfSight( a, b, pPlayer ) )
+			path[anchor].pos.z + 2.0f );
+		Vector b( path[i].pos.x, path[i].pos.y, path[i].pos.z + 2.0f );
+		if ( keepMiddle || !AccessMod_HasHullClearance( a, b, pPlayer ) )
 		{
 			out.push_back( path[i - 1] );
 			anchor = i - 1;
@@ -706,8 +739,20 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 		int linked = 0;
 		for ( size_t i = 0; i < cands.size() && linked < 10; ++i )
 		{
-			if ( !cands[i].los && linked >= 3 )
+			// Rálátás nélküli bekötés falon át vezetett útvonalat
+			// adott (vonat belsejéből peron-node-ra). Csak akkor
+			// engedjük, ha egyetlen rálátásos jelölt sincs, és
+			// akkor is csak a legközelebbire (0.9.9).
+			if ( !cands[i].los && linked >= 1 )
 				continue;
+			if ( !cands[i].los )
+			{
+				bool anyLos = false;
+				for ( size_t j = 0; j < cands.size(); ++j )
+					if ( cands[j].los ) { anyLos = true; break; }
+				if ( anyLos )
+					continue;
+			}
 			float cost = cands[i].dist + ( cands[i].los ? 0.0f : 400.0f );
 			if ( pass == 0 )
 				graph.AddEdge( startNode, cands[i].idx, cost );
@@ -836,15 +881,19 @@ void AccessMod_SendNavPath( const Vector &goal,
 	}
 	if ( waypoints.empty() )
 		source = 2;
-	while ( waypoints.size() > 64 )
+	// Útpontokat nem ritkítunk mintavétellel: az sarkokat vágott
+	// át. A darabolt üzenet 128 útpontot is elbír (0.9.9).
+	if ( waypoints.size() > 128 )
 	{
-		std::vector<AccessModNav::Waypoint> sampled;
-		for ( size_t i = 0; i < waypoints.size(); i += 2 )
-			sampled.push_back( waypoints[i] );
-		if ( sampled.back().kind != AccessModNav::WP_GOAL )
-			sampled.push_back( waypoints.back() );
-		waypoints = sampled;
+		AccessModNav::Waypoint goalWp = waypoints.back();
+		waypoints.resize( 127 );
+		waypoints.push_back( goalWp );
 	}
+	for ( size_t i = 0; i < waypoints.size(); ++i )
+		AccessModLog::Write(
+			"Utvonal utpont %d/%d: %.0f %.0f %.0f kind=%d",
+			(int)i + 1, (int)waypoints.size(), waypoints[i].pos.x,
+			waypoints[i].pos.y, waypoints[i].pos.z, waypoints[i].kind );
 	AccessModLog::Write(
 		"Odavezetes utvonal: cel=%s pozicio=%.0f %.0f %.0f forras=%d "
 		"ai_node=%d ai_link=%d utpont=%d jatekos=%.0f %.0f %.0f",
