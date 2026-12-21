@@ -84,13 +84,13 @@ int main()
 	// Halott NPC és kézben lévő tárgy nem cél; üres pálya: indoklás.
 	{
 		std::vector<AccessModGoal::Candidate> all;
-		all.push_back( Cand( "npc_barney", "barney", 5, 0, "", 0 ) );
+		all.push_back( Cand( "npc_citizen", "citizen", 5, 0, "", 0 ) );
 		AccessModGoal::Candidate held =
 			Cand( "weapon_physcannon", "gun", 1, 0 );
 		held.owned = true;
 		all.push_back( held );
 		AccessModGoal::Query q;
-		q.targetClass = "npc_barney"; q.action = "follow";
+		q.targetClass = "npc_citizen"; q.action = "follow";
 		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
 		assert( !r.found );
 		assert( Contains( r.reasonHu, "nem találtam" ) );
@@ -207,6 +207,27 @@ int main()
 		assert( seq.phases.size() == 2 );
 		assert( seq.phases[1].kind == AccessModAction::PHASE_USE );
 		assert( Contains( seq.titleHu, "üdítőautomata" ) );
+	}
+	// Alyx követése (0.9.7, naplóhiba): szkriptelt állapotban
+	// Alyx életereje 0 lehet; pontos osztályegyezésnek kell
+	// nyernie a közelebbi Kleinerrel szemben.
+	{
+		std::vector<AccessModGoal::Candidate> all;
+		AccessModGoal::Candidate alyx = Cand( "npc_alyx", "alyx", 20, 0 );
+		alyx.health = 0;
+		all.push_back( alyx );
+		all.push_back( Cand( "npc_kleiner", "kleiner", 3, 0 ) );
+		AccessModGoal::Query q;
+		q.targetClass = "npc_alyx"; q.targetName = "-";
+		q.action = "follow"; q.stepId = "trainstation05_kovess_alyxot";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.className == "npc_alyx" );
+		assert( r.tier == 2 );
+		// Ha Alyx egyáltalán nincs, a tartalék bemondva Kleiner.
+		all.erase( all.begin() );
+		r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.className == "npc_kleiner" );
+		assert( Contains( r.reasonHu, "nem található" ) );
 	}
 	printf( "test_goal_action: OK\n" );
 	return 0;

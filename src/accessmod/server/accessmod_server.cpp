@@ -18,6 +18,7 @@
 #include "../shared/goal_resolution.h"
 #include "../shared/obstacle.h"
 #include "../shared/version.h"
+#include "../shared/usermsg_chunk.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cmath>
@@ -29,6 +30,9 @@
 
 static bool s_initialized = false;
 static std::string s_gameDir;
+static int s_scanSeq = 0;
+static int s_navSeq = 0;
+static int s_targetSeq = 0;
 
 void AccessMod_DumpEntities()
 {
@@ -127,38 +131,59 @@ void AccessMod_SendTargets()
 		rows.resize( 32 );
 
 	QAngle eyeAngles = pPlayer->EyeAngles();
-	CSingleUserRecipientFilter filter( pPlayer );
-	filter.MakeReliable();
-	UserMessageBegin( filter, "AccessModTargets" );
-		WRITE_BYTE( (int)rows.size() );
-		for ( size_t i = 0; i < rows.size(); ++i )
-		{
-			CBaseCombatCharacter *pChar = rows[i].ent;
-			CAI_BaseNPC *pNpc = dynamic_cast<CAI_BaseNPC *>( pChar );
-			bool attacking = pNpc && pNpc->GetEnemy() == pPlayer;
-			bool visible = pChar->IsAlive() && pPlayer->FVisible( pChar );
-			Vector center = pChar->WorldSpaceCenter();
-			Vector delta = center - eye;
-			float bearing = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
-				- eyeAngles.y;
-			while ( bearing > 180.0f ) bearing -= 360.0f;
-			while ( bearing < -180.0f ) bearing += 360.0f;
-			int flags = 1; // hostile
-			if ( attacking ) flags |= 4;
-			if ( visible ) flags |= 8;
-			WRITE_SHORT( pChar->entindex() );
-			WRITE_STRING( pChar->GetClassname() );
-			WRITE_STRING( pChar->GetEntityName().ToCStr() );
-			WRITE_SHORT( pChar->GetHealth() );
-			WRITE_SHORT( pChar->GetMaxHealth() );
-			WRITE_BYTE( flags );
-			WRITE_FLOAT( rows[i].distMeters );
-			WRITE_FLOAT( bearing );
-			WRITE_FLOAT( center.x );
-			WRITE_FLOAT( center.y );
-			WRITE_FLOAT( center.z );
-		}
-	MessageEnd();
+	// 0.9.7: darabolás, mert a user message korlátja 255 bájt;
+	// a nagyobb üzenetet a motor csendben eldobta.
+	std::vector<int> sizes;
+	for ( size_t i = 0; i < rows.size(); ++i )
+		sizes.push_back( AccessModUserMsg::TargetRowBytes(
+			rows[i].ent->GetClassname() ? rows[i].ent->GetClassname() : "",
+			rows[i].ent->GetEntityName().ToCStr() ) );
+	std::vector<std::pair<size_t, size_t> > chunks =
+		AccessModUserMsg::PlanChunks( sizes, 5 );
+	int seq = ++s_targetSeq & 0xFF;
+	for ( size_t c = 0; c < chunks.size(); ++c )
+	{
+		CSingleUserRecipientFilter filter( pPlayer );
+		filter.MakeReliable();
+		UserMessageBegin( filter, "AccessModTargets" );
+			WRITE_BYTE( seq );
+			WRITE_BYTE( (int)c );
+			WRITE_BYTE( (int)chunks.size() );
+			WRITE_BYTE( (int)rows.size() );
+			WRITE_BYTE( (int)( chunks[c].second - chunks[c].first ) );
+			for ( size_t i = chunks[c].first; i < chunks[c].second; ++i )
+			{
+				CBaseCombatCharacter *pChar = rows[i].ent;
+				CAI_BaseNPC *pNpc = dynamic_cast<CAI_BaseNPC *>( pChar );
+				bool attacking = pNpc && pNpc->GetEnemy() == pPlayer;
+				bool visible = pChar->IsAlive() && pPlayer->FVisible( pChar );
+				Vector center = pChar->WorldSpaceCenter();
+				Vector delta = center - eye;
+				float bearing = atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f
+					- eyeAngles.y;
+				while ( bearing > 180.0f ) bearing -= 360.0f;
+				while ( bearing < -180.0f ) bearing += 360.0f;
+				int flags = 1;
+				if ( attacking ) flags |= 4;
+				if ( visible ) flags |= 8;
+				WRITE_SHORT( pChar->entindex() );
+				WRITE_STRING( AccessModUserMsg::TruncateBytes(
+					pChar->GetClassname() ? pChar->GetClassname() : "", 31 ).c_str() );
+				WRITE_STRING( AccessModUserMsg::TruncateBytes(
+					pChar->GetEntityName().ToCStr(), 31 ).c_str() );
+				WRITE_SHORT( pChar->GetHealth() );
+				WRITE_SHORT( pChar->GetMaxHealth() );
+				WRITE_BYTE( flags );
+				WRITE_FLOAT( rows[i].distMeters );
+				WRITE_FLOAT( bearing );
+				WRITE_FLOAT( center.x );
+				WRITE_FLOAT( center.y );
+				WRITE_FLOAT( center.z );
+			}
+		MessageEnd();
+	}
+	AccessModLog::Write( "Celpont pillanatkep kuldve: %d cel, %d darabban (seq=%d)",
+		(int)rows.size(), (int)chunks.size(), seq );
 }
 
 static void CC_TargetScan()
@@ -218,12 +243,12 @@ void AccessMod_SceneEvent( int type, const char *pEntityName,
 	filter.MakeReliable();
 	UserMessageBegin( filter, "AccessModScene" );
 		WRITE_BYTE( type );
-		WRITE_STRING( pEntityName ? pEntityName : "" );
-		WRITE_STRING( pSceneFile ? pSceneFile : "" );
-		WRITE_STRING( pClassName ? pClassName : "" );
-		WRITE_STRING( pActorClass ? pActorClass : "" );
-		WRITE_STRING( pActorName ? pActorName : "" );
-		WRITE_STRING( pSoundName ? pSoundName : "" );
+		WRITE_STRING( AccessModUserMsg::TruncateBytes( pEntityName ? pEntityName : "", 27 ).c_str() );
+		WRITE_STRING( AccessModUserMsg::TruncateBytes( pSceneFile ? pSceneFile : "", 63 ).c_str() );
+		WRITE_STRING( AccessModUserMsg::TruncateBytes( pClassName ? pClassName : "", 27 ).c_str() );
+		WRITE_STRING( AccessModUserMsg::TruncateBytes( pActorClass ? pActorClass : "", 27 ).c_str() );
+		WRITE_STRING( AccessModUserMsg::TruncateBytes( pActorName ? pActorName : "", 27 ).c_str() );
+		WRITE_STRING( AccessModUserMsg::TruncateBytes( pSoundName ? pSoundName : "", 27 ).c_str() );
 		WRITE_BYTE( canceled ? 1 : 0 );
 	MessageEnd();
 }
@@ -246,9 +271,11 @@ void AccessMod_SendScan()
 	Vector eye = pPlayer->EyePosition();
 	QAngle eyeAngles = pPlayer->EyeAngles();
 	std::vector<AccessModScan::Object> objects;
+	int rawCount = 0;
 	for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
 		pEnt = gEntList.NextEnt( pEnt ) )
 	{
+		++rawCount;
 		if ( pEnt == pPlayer )
 			continue;
 		AccessModScan::Object o;
@@ -332,33 +359,54 @@ void AccessMod_SendScan()
 		objects = kept;
 	}
 
-	CSingleUserRecipientFilter filter( pPlayer );
-	filter.MakeReliable();
-	UserMessageBegin( filter, "AccessModScan" );
-		WRITE_BYTE( (int)objects.size() );
-		for ( size_t i = 0; i < objects.size(); ++i )
-		{
-			const AccessModScan::Object &o = objects[i];
-			int flags = 0;
-			if ( o.hostile ) flags |= 1;
-			if ( o.friendly ) flags |= 2;
-			if ( o.attacking ) flags |= 4;
-			if ( o.visible ) flags |= 8;
-			WRITE_SHORT( o.id );
-			WRITE_STRING( o.className.c_str() );
-			WRITE_STRING( o.entityName.c_str() );
-			WRITE_STRING( o.modelName.c_str() );
-			WRITE_SHORT( o.health );
-			WRITE_SHORT( o.maxHealth );
-			WRITE_BYTE( flags );
-			WRITE_FLOAT( o.distanceMeters );
-			WRITE_FLOAT( o.bearingDeg );
-			WRITE_FLOAT( o.heightDiffMeters );
-			WRITE_FLOAT( o.pos[0] );
-			WRITE_FLOAT( o.pos[1] );
-			WRITE_FLOAT( o.pos[2] );
-		}
-	MessageEnd();
+	// 0.9.7 GYÖKÉROK: a user message korlátja 255 bájt. Az egyben
+	// küldött 55-96 objektumos pillanatképet a motor csendben
+	// eldobta (270 küldés, 42 kliens-watchdog a felhasználó
+	// naplójában). Most darabolva küldjük, sorszámmal, csonkolt
+	// stringekkel; a kliens összefűzi és darabonként naplózza.
+	std::vector<int> sizes;
+	for ( size_t i = 0; i < objects.size(); ++i )
+		sizes.push_back( AccessModUserMsg::ScanObjectBytes(
+			objects[i].className, objects[i].entityName,
+			objects[i].modelName ) );
+	std::vector<std::pair<size_t, size_t> > chunks =
+		AccessModUserMsg::PlanChunks( sizes, 7 );
+	int seq = ++s_scanSeq & 0xFF;
+	for ( size_t c = 0; c < chunks.size(); ++c )
+	{
+		CSingleUserRecipientFilter filter( pPlayer );
+		filter.MakeReliable();
+		UserMessageBegin( filter, "AccessModScan" );
+			WRITE_BYTE( seq );
+			WRITE_BYTE( (int)c );
+			WRITE_BYTE( (int)chunks.size() );
+			WRITE_BYTE( (int)objects.size() );
+			WRITE_BYTE( (int)( chunks[c].second - chunks[c].first ) );
+			WRITE_SHORT( rawCount );
+			for ( size_t i = chunks[c].first; i < chunks[c].second; ++i )
+			{
+				const AccessModScan::Object &o = objects[i];
+				int flags = 0;
+				if ( o.hostile ) flags |= 1;
+				if ( o.friendly ) flags |= 2;
+				if ( o.attacking ) flags |= 4;
+				if ( o.visible ) flags |= 8;
+				WRITE_SHORT( o.id );
+				WRITE_STRING( AccessModUserMsg::TruncateBytes( o.className, 31 ).c_str() );
+				WRITE_STRING( AccessModUserMsg::TruncateBytes( o.entityName, 31 ).c_str() );
+				WRITE_STRING( AccessModUserMsg::TruncateBytes( o.modelName, 47 ).c_str() );
+				WRITE_SHORT( o.health );
+				WRITE_SHORT( o.maxHealth );
+				WRITE_BYTE( flags );
+				WRITE_FLOAT( o.distanceMeters );
+				WRITE_FLOAT( o.bearingDeg );
+				WRITE_FLOAT( o.heightDiffMeters );
+				WRITE_FLOAT( o.pos[0] );
+				WRITE_FLOAT( o.pos[1] );
+				WRITE_FLOAT( o.pos[2] );
+			}
+		MessageEnd();
+	}
 	{
 		int people = 0;
 		int vending = 0;
@@ -371,8 +419,9 @@ void AccessMod_SendScan()
 		}
 		AccessModLog::Write(
 			"Szkenner pillanatkep kuldve: %d objektum, ebbol ember %d, "
-			"uditoautomata %d",
-			(int)objects.size(), people, vending );
+			"uditoautomata %d, nyers_entitas=%d, %d darabban (seq=%d)",
+			(int)objects.size(), people, vending, rawCount,
+			(int)chunks.size(), seq );
 	}
 }
 
@@ -440,24 +489,80 @@ static void AccessMod_SendPathMessage( CBasePlayer *pPlayer,
 	const Vector &goal, const std::string &goalNameHu, int source,
 	const std::string &detailHu = "" )
 {
-	CSingleUserRecipientFilter filter( pPlayer );
-	filter.MakeReliable();
-	UserMessageBegin( filter, "AccessModNavPath" );
-		WRITE_BYTE( (int)waypoints.size() );
-		WRITE_BYTE( source ); // 0=AI node-graph, 1=entitas, 2=nincs ut
-		WRITE_FLOAT( goal.x );
-		WRITE_FLOAT( goal.y );
-		WRITE_FLOAT( goal.z );
-		WRITE_STRING( goalNameHu.c_str() );
-		WRITE_STRING( detailHu.c_str() ); // cel-feloldas indoklasa / diagnosztika
-		for ( size_t i = 0; i < waypoints.size(); ++i )
-		{
-			WRITE_FLOAT( waypoints[i].pos.x );
-			WRITE_FLOAT( waypoints[i].pos.y );
-			WRITE_FLOAT( waypoints[i].pos.z );
-			WRITE_BYTE( waypoints[i].kind );
-		}
-	MessageEnd();
+	// 0.9.7: darabolás a 255 bájtos user message korlát miatt.
+	// Fejléc darabonként: seq, darabindex, darabszám, összes útpont,
+	// forrás, cél xyz, cél neve (első darab), detail-részlet
+	// (darabonként legfeljebb 100 bájt, UTF-8 határon vágva),
+	// útpontok száma ebben a darabban.
+	std::string goalName = AccessModUserMsg::TruncateBytes( goalNameHu, 31 );
+	std::vector<std::string> detailParts;
+	for ( size_t off = 0; off < detailHu.size(); )
+	{
+		std::string part = AccessModUserMsg::TruncateBytes(
+			detailHu.substr( off ), 100 );
+		if ( part.empty() )
+			break;
+		detailParts.push_back( part );
+		off += part.size();
+	}
+	if ( detailParts.empty() )
+		detailParts.push_back( "" );
+	// Darabonkénti útpontkapacitás a fejléc mérete alapján.
+	std::vector<std::pair<size_t, size_t> > chunks;
+	size_t wpOff = 0;
+	size_t chunkIdx = 0;
+	while ( wpOff < waypoints.size() || chunkIdx < detailParts.size() )
+	{
+		int header = 5 + 12
+			+ (int)( chunkIdx == 0 ? goalName.size() + 1 : 1 )
+			+ (int)detailParts[chunkIdx < detailParts.size()
+				? chunkIdx : detailParts.size() - 1].size() + 1 + 1;
+		int cap = ( AccessModUserMsg::kMaxPayloadBytes - header )
+			/ AccessModUserMsg::kWaypointBytes;
+		if ( cap < 0 )
+			cap = 0;
+		size_t take = waypoints.size() - wpOff;
+		if ( take > (size_t)cap )
+			take = (size_t)cap;
+		// Ha még van detail-részlet, de útpont már nincs, üres
+		// útpontdarab viszi tovább a szöveget.
+		chunks.push_back( std::make_pair( wpOff, wpOff + take ) );
+		wpOff += take;
+		++chunkIdx;
+		if ( chunkIdx > 64 )
+			break;
+	}
+	int seq = ++s_navSeq & 0xFF;
+	for ( size_t c = 0; c < chunks.size(); ++c )
+	{
+		CSingleUserRecipientFilter filter( pPlayer );
+		filter.MakeReliable();
+		UserMessageBegin( filter, "AccessModNavPath" );
+			WRITE_BYTE( seq );
+			WRITE_BYTE( (int)c );
+			WRITE_BYTE( (int)chunks.size() );
+			WRITE_BYTE( (int)waypoints.size() );
+			WRITE_BYTE( source );
+			WRITE_FLOAT( goal.x );
+			WRITE_FLOAT( goal.y );
+			WRITE_FLOAT( goal.z );
+			WRITE_STRING( c == 0 ? goalName.c_str() : "" );
+			WRITE_STRING( c < detailParts.size()
+				? detailParts[c].c_str() : "" );
+			WRITE_BYTE( (int)( chunks[c].second - chunks[c].first ) );
+			for ( size_t i = chunks[c].first; i < chunks[c].second; ++i )
+			{
+				WRITE_FLOAT( waypoints[i].pos.x );
+				WRITE_FLOAT( waypoints[i].pos.y );
+				WRITE_FLOAT( waypoints[i].pos.z );
+				WRITE_BYTE( waypoints[i].kind );
+			}
+		MessageEnd();
+	}
+	AccessModLog::Write(
+		"Utvonal uzenet kuldve: forras=%d utpont=%d darab=%d seq=%d cel=%s",
+		source, (int)waypoints.size(), (int)chunks.size(), seq,
+		goalName.c_str() );
 }
 
 // Útvonal egyszerűsítése: köztes útpont kihagyható, ha egyenes

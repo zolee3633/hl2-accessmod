@@ -10,6 +10,7 @@
 #include <fstream>
 #include <sstream>
 #include <vector>
+#include <map>
 
 // --- Beállítások ------------------------------------------------------------
 // accessmod_scene_announce: 0 = ki, 1 = csak adatbázisban ismert, fontos
@@ -42,6 +43,7 @@ struct SceneEntry
 
 static std::vector<SceneEntry> s_entries;
 static std::vector<std::string> s_announcedSceneIds;
+static std::map<std::string, std::string> s_activeSceneEntry; // kulcs -> jelenet-id
 static AccessModScene::Monitor s_monitor;
 static std::string s_mapName;
 static std::string s_lastDescription; // ismétléshez (J billentyű)
@@ -89,6 +91,7 @@ void AccessModSceneGuide::LoadForMap( const char *pGameDir, const char *pMapName
 {
 	s_entries.clear();
 	s_announcedSceneIds.clear();
+	s_activeSceneEntry.clear();
 	s_monitor.Reset();
 	s_lastDescription.clear();
 	s_lastWasTest = false;
@@ -171,8 +174,12 @@ static const SceneEntry *FindEntry( const std::string &entityName,
 			AccessModScene::ContainsNoCase( sceneFile, e.matchSceneFile ) &&
 			sceneFile.size() == e.matchSceneFile.size() )
 			return &e;
-		if ( !partial && !e.matchSceneContains.empty() &&
-			AccessModScene::ContainsNoCase( sceneFile, e.matchSceneContains ) )
+		// Leghosszabb részleges egyezés nyer: a "k_lab" mappaillesztő
+		// korábban minden laborjelenetet elnyelt (0.9.7 naplóhiba).
+		if ( !e.matchSceneContains.empty() &&
+			AccessModScene::ContainsNoCase( sceneFile, e.matchSceneContains ) &&
+			( !partial || e.matchSceneContains.size() >
+				partial->matchSceneContains.size() ) )
 			partial = &e;
 	}
 	return partial;
@@ -270,37 +277,37 @@ void AccessModSceneGuide::HandleEvent( int type, const std::string &entityName,
 	{
 		const SceneEntry *entry = FindEntry( entityName, sceneFile );
 		bool background = AccessModScene::IsBackgroundScene( className, entityName, sceneFile );
-		if ( !entry && !background )
-		{
-			// Szekvenciális tartalék (0.9.3): ha a koreografiafájl
-			// neve egyik illesztőre sem illik (pl. Kleiner laborja),
-			// sorrendben a következő, még be nem mondott fontos
-			// jelenetet mondjuk be ezen a pályán, hogy ne maradjon
-			// narráció nélkül a szakasz.
-			for ( size_t i = 0; i < s_entries.size(); ++i )
-			{
-				if ( !s_entries[i].major )
-					continue;
-				bool seen = false;
-				for ( size_t k = 0; k < s_announcedSceneIds.size(); ++k )
-					if ( s_announcedSceneIds[k] == s_entries[i].id )
-						seen = true;
-				if ( !seen )
-				{
-					entry = &s_entries[i];
-					AccessModLog::Write(
-						"Jelenet szekvencialis tartalek: %s (entitas=%s fajl=%s)",
-						entry->id.c_str(), entityName.c_str(),
-						sceneFile.c_str() );
-					break;
-				}
-			}
-		}
+		bool minor = AccessModScene::IsMinorScene( entityName, sceneFile );
+		// Szekvenciális tartalék eltávolítva (0.9.7): a sorrend alapján
+		// kiosztott leírás elcsúszott és nem arról szólt, ami történt.
+		// Ismeretlen jelenetnél nincs leírás, de a beszélő bemondása
+		// és a naplózás megmarad.
+		bool alreadyAnnounced = false;
 		if ( entry )
-			s_announcedSceneIds.push_back( entry->id );
+			for ( size_t i = 0; i < s_announcedSceneIds.size(); ++i )
+				if ( s_announcedSceneIds[i] == entry->id )
+					alreadyAnnounced = true;
+		if ( entry )
+			s_activeSceneEntry[key] = entry->id;
 		AccessModScene::Decision d = s_monitor.OnStart( key, entry != NULL,
-			entry ? entry->major : true, background, now );
-		if ( d.announce )
+			entry ? entry->major : true, background, now,
+			alreadyAnnounced, minor );
+		AccessModLog::Write(
+			"Jelenet illesztes: entitas=%s fajl=%s jelenet=%s kis=%d "
+			"hatter=%d mar_bemondva=%d bemond=%d",
+			entityName.c_str(), sceneFile.c_str(),
+			entry ? entry->id.c_str() : "-", minor ? 1 : 0,
+			background ? 1 : 0, alreadyAnnounced ? 1 : 0,
+			d.announce ? 1 : 0 );
+		if ( d.announce && entry )
+		{
+			s_announcedSceneIds.push_back( entry->id );
+			std::string text = ComposeStartText( entry, entityName, sceneFile );
+			s_lastDescription = text;
+			s_lastWasTest = false;
+			AccessModSpeech::Speak( text, AccessModSpeechQueue::PRIO_STATUS, false );
+		}
+		else if ( d.announce && !entry )
 		{
 			std::string text = ComposeStartText( entry, entityName, sceneFile );
 			s_lastDescription = text;
@@ -310,7 +317,19 @@ void AccessModSceneGuide::HandleEvent( int type, const std::string &entityName,
 	}
 	else if ( type == AccessModScene::EVENT_END )
 	{
-		const SceneEntry *entry = FindEntry( entityName, sceneFile );
+		// A vég a kezdéshez kötött jelenetet használja, nem illeszt újra.
+		const SceneEntry *entry = NULL;
+		std::map<std::string, std::string>::iterator ait =
+			s_activeSceneEntry.find( key );
+		if ( ait != s_activeSceneEntry.end() )
+		{
+			for ( size_t i = 0; i < s_entries.size(); ++i )
+				if ( s_entries[i].id == ait->second )
+					entry = &s_entries[i];
+			s_activeSceneEntry.erase( ait );
+		}
+		if ( !entry )
+			entry = FindEntry( entityName, sceneFile );
 		AccessModScene::Decision d = s_monitor.OnEnd( key, canceled, now );
 		if ( d.announce )
 		{
@@ -368,6 +387,7 @@ void AccessModSceneGuide::AnnounceTest()
 
 bool AccessModSceneGuide::GuidancePaused()
 {
+	s_monitor.Tick( gpGlobals ? gpGlobals->curtime : 0.0 );
 	return s_monitor.GuidancePaused();
 }
 

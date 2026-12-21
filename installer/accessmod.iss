@@ -35,10 +35,10 @@
 ;
 ; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
 ; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
-;   ISCC.exe /DMyAppVersion=0.9.6 installer\accessmod.iss
+;   ISCC.exe /DMyAppVersion=0.9.7 installer\accessmod.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.9.6"
+  #define MyAppVersion "0.9.7"
 #endif
 #define MyAppName "Half-Life 2 - AccessMod"
 #define MyAppPublisher "AccessMod projekt"

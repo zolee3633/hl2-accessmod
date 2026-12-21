@@ -1,9 +1,9 @@
 // Half-Life 2 - AccessMod jelenetleírások
 // Pálya: d1_trainstation_05 (A Red Letter Day - Dr. Kleiner laborja)
-// Saját magyar összefoglalások. Illesztés: match_scene_contains
-// részletek; ha egyik sem illeszkedik, a mod sorrendben a következő,
-// még be nem mondott jelenetet mondja be ezen a pályán (szekvenciális
-// tartalék), hogy a laborjelenetek ne maradjanak narráció nélkül.
+// Saját magyar összefoglalások. Illesztés pontos koreografiafájl-
+// részletekkel a felhasználó naplójából (lab01..lab04, teleport01..):
+// a korábbi "k_lab" mappaillesztő minden laborjelenetet elnyelt, a
+// szekvenciális tartalék pedig elcsúszott (0.9.7 javítás).
 
 "scenes"
 {
@@ -20,7 +20,7 @@
 		"player_action"		"Kövesd Alyxot a laborba, és maradj a közelében."
 		"after"			"Hallgasd Dr. Kleiner és Barney beszélgetését."
 		"duration_hint"		"kb. egy percig"
-		"match_scene_contains"	"k_lab"
+		"match_scene_contains"	"k_lab/lab01"
 		"major"			"1"
 	}
 
@@ -34,7 +34,7 @@
 		"player_action"		"Maradj a laborban, és hallgasd végig a beszélgetést."
 		"after"			"Vedd fel a HEV ruhát a tárolóból."
 		"duration_hint"		"kb. két percig"
-		"match_scene_contains"	"kleiner"
+		"match_scene_contains"	"k_lab/lab02"
 		"major"			"1"
 	}
 
@@ -48,7 +48,7 @@
 		"player_action"		"Menj a tárolóhoz, használd a panelt, és lépj be a ruháért."
 		"after"			"Segíts a teleport előkészítésében."
 		"duration_hint"		"kb. egy percig"
-		"match_scene_contains"	"suit"
+		"match_scene_contains"	"k_lab/lab04"
 		"major"			"1"
 	}
 
@@ -62,7 +62,7 @@
 		"player_action"		"Maradj nyugodtan, Lamarr nem bánt. Hallgasd végig a jelenetet."
 		"after"			"Folytasd a teleport előkészítését Kleiner utasításai szerint."
 		"duration_hint"		"kb. fél percig"
-		"match_scene_contains"	"lamarr"
+		"match_scene_contains"	"k_lab/lab03"
 		"major"			"1"
 	}
 
@@ -76,7 +76,7 @@
 		"player_action"		"Dugd vissza a kilazult kábelt, nyomd meg a piros kapcsolót, amikor Kleiner mondja, majd várj a platform közelében."
 		"after"			"Most rajtad a sor: lépj be a teleportplatformra."
 		"duration_hint"		"kb. két percig"
-		"match_scene_contains"	"teleport"
+		"match_scene_contains"	"k_lab/teleport01"
 		"major"			"1"
 	}
 
@@ -90,7 +90,7 @@
 		"player_action"		"Állj a platformon, és hallgasd végig a jelenetet: mozogni nem kell."
 		"after"			"A járdáról leugorva folytasd az utat; Barney hamarosan a segítségedre siet egy feszítővassal."
 		"duration_hint"		"kb. két percig"
-		"match_scene_contains"	"headcrab"
+		"match_scene_contains"	"k_lab/teleport03"
 		"major"			"1"
 	}
 

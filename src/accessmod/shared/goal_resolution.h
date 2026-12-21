@@ -203,6 +203,20 @@ namespace AccessModGoal
 		return false;
 	}
 
+	// Történeti társak: szkriptelt állapotban az életerő 0 lehet
+	// (pl. Alyx a laborban), mégis ők a cél. A naplóban Alyx
+	// helyett Dr. Kleiner lett a cél, mert az npc_alyx jelölt
+	// életerő-szűrésen kiesett, és a "legközelebbi társ" réteg
+	// lépett életbe.
+	inline bool IsStoryAllyClass( const std::string &cls )
+	{
+		return cls == "npc_alyx" || cls == "npc_barney" ||
+			cls == "npc_kleiner" || cls == "npc_eli" ||
+			cls == "npc_mossman" || cls == "npc_dog" ||
+			cls == "npc_gman" || cls == "npc_breen" ||
+			cls == "npc_magnusson";
+	}
+
 	inline bool IsUsableCandidate( const Candidate &c )
 	{
 		if ( c.className.empty() || c.className == "player" ||
@@ -211,7 +225,7 @@ namespace AccessModGoal
 		if ( c.owned )
 			return false;
 		if ( AccessModScan::StartsWithStr( c.className, "npc_" ) &&
-			c.health <= 0 )
+			c.health <= 0 && !IsStoryAllyClass( c.className ) )
 			return false;
 		return true;
 	}
@@ -395,7 +409,7 @@ namespace AccessModGoal
 		else if ( q.action == "follow" )
 		{
 			tiers.push_back( Tier{ &PredAlly, false,
-				"a legközelebbi társ" } );
+				"a keresett társ nem található, helyette a legközelebbi társ" } );
 		}
 		// 4-6: pályakijárat, landmark, előrefelé eső ajtó.
 		tiers.push_back( Tier{ &PredExit, true, "a pálya kijárata" } );

@@ -90,6 +90,33 @@ int main()
 	assert( !d.announce );
 	assert( !d.guidancePaused );
 
+	// Kis jelenet (nag/loop, 0.9.7): leírás és szünet nincs, de a
+	// beszélő bemondódik.
+	m.Configure( ANNOUNCE_KNOWN, true );
+	assert( IsMinorScene( "plug_nag_loopall_lcs",
+		"scenes/k_lab/loopall_plugnag.vcd" ) );
+	assert( !IsMinorScene( "lab01_lcs", "scenes/k_lab/lab01.vcd" ) );
+	std::string nag = MakeKey( "plug_nag_loopall_lcs",
+		"scenes/k_lab/loopall_plugnag.vcd" );
+	d = m.OnStart( nag, true, true, false, 500.0, false, true );
+	assert( !d.announce );
+	assert( !m.GuidancePaused() );
+	assert( m.OnSpeak( nag, "npc_alyx|alyx", 501.0 ) );
+	m.OnEnd( nag, false, 510.0 );
+
+	// Dedup: már bemondott jelenet következő szegmense nem mondja
+	// újra a leírást, de szüneteltet és beszélőt követ.
+	std::string seg = MakeKey( "teleport_01a_scene",
+		"scenes/k_lab/teleport01a.vcd" );
+	d = m.OnStart( seg, true, true, false, 520.0, true, false );
+	assert( !d.announce );
+	assert( m.GuidancePaused() );
+	assert( m.OnSpeak( seg, "npc_kleiner|kleiner", 521.0 ) );
+	// Szünet-időkorlát: 90 mp után feloldódik, ha a vég elmarad.
+	m.Tick( 520.0 + 91.0 );
+	assert( !m.GuidancePaused() );
+	m.OnEnd( seg, false, 620.0 );
+
 	printf( "test_scene_monitor: OK\n" );
 	return 0;
 }

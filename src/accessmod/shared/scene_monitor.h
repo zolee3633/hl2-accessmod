@@ -88,6 +88,23 @@ namespace AccessModScene
 		return false;
 	}
 
+	// Kis jelenet: nag/loop/response/waiting koreográfia. Leírást nem
+	// mondunk be és odavezetést nem szüneteltetünk miatta (a naplóban
+	// ezek tartották jelenetszünetben az odavezetést), de a beszélőt
+	// továbbra is bemondjuk.
+	inline bool IsMinorScene( const std::string &entityName,
+		const std::string &sceneFile )
+	{
+		return ContainsNoCase( sceneFile, "nag" ) ||
+			ContainsNoCase( sceneFile, "loop" ) ||
+			ContainsNoCase( sceneFile, "response" ) ||
+			ContainsNoCase( sceneFile, "waiting" ) ||
+			ContainsNoCase( sceneFile, "thisway" ) ||
+			ContainsNoCase( sceneFile, "cmongordon" ) ||
+			ContainsNoCase( entityName, "nag" ) ||
+			ContainsNoCase( entityName, "loop" );
+	}
+
 	struct Decision
 	{
 		bool announce;        // bemondando-e az esemeny
@@ -101,7 +118,7 @@ namespace AccessModScene
 		Monitor()
 			: m_mode( ANNOUNCE_KNOWN ), m_pauseGuidance( true ),
 			  m_restartSuppressSeconds( 3.0 ), m_speakerThrottleSeconds( 2.0 ),
-			  m_lastSpeakerTime( -1000.0 )
+			  m_lastSpeakerTime( -1000.0 ), m_now( 0.0 )
 		{
 		}
 
@@ -126,8 +143,10 @@ namespace AccessModScene
 		// major: fontos, bemondando jelenet-e (adatbazis "major" mezoje,
 		// ismert jelenetnel alapbol igaz). now: masodperc (jatekido).
 		Decision OnStart( const std::string &key, bool known, bool major,
-			bool background, double now )
+			bool background, double now, bool suppressDescription = false,
+			bool minor = false )
 		{
+			m_now = now;
 			Decision d;
 			if ( background )
 				return d;
@@ -138,6 +157,12 @@ namespace AccessModScene
 			scene.known = known;
 			scene.major = major;
 			scene.announced = wasAnnounced;
+			// Beszélő-követés leírástól függetlenül: ismert jelenet és
+			// kis jelenet (nag/loop) alatt is bemondjuk, ki beszél.
+			scene.tracked = known || minor;
+			scene.pause = known && major && !minor;
+			if ( !alreadyActive )
+				scene.startTime = now;
 
 			bool wantAnnounce = false;
 			if ( m_mode == ANNOUNCE_ALL )
@@ -145,7 +170,7 @@ namespace AccessModScene
 			else if ( m_mode == ANNOUNCE_KNOWN && known && major )
 				wantAnnounce = true;
 
-			if ( alreadyActive )
+			if ( alreadyActive || suppressDescription || minor )
 				wantAnnounce = false;
 
 			// Hurkolodo jelenet: a vege utan rovid idon belul ujraindul,
@@ -174,6 +199,7 @@ namespace AccessModScene
 		Decision OnEnd( const std::string &key, bool canceled, double now )
 		{
 			(void)canceled;
+			m_now = now;
 			Decision d;
 			std::map<std::string, ActiveScene>::iterator it = m_active.find( key );
 			if ( it == m_active.end() )
@@ -190,8 +216,9 @@ namespace AccessModScene
 		// ritkitva.
 		bool OnSpeak( const std::string &key, const std::string &actorKey, double now )
 		{
+			m_now = now;
 			std::map<std::string, ActiveScene>::const_iterator it = m_active.find( key );
-			if ( it == m_active.end() || !it->second.announced )
+			if ( it == m_active.end() || !it->second.tracked )
 				return false;
 			if ( actorKey.empty() || actorKey == m_lastSpeaker )
 				return false;
@@ -204,6 +231,9 @@ namespace AccessModScene
 
 		bool IsActive() const { return !m_active.empty(); }
 
+		// Képkockánkénti időfrissítés a szünet-időkorláthoz.
+		void Tick( double now ) { m_now = now; }
+
 		// Van-e aktiv, fontos jelenet. Az ismert, fontos jelenet akkor is
 		// szunetelteti az odavezetest, ha a bemondasa ismetlesvedelem
 		// miatt elmaradt (hurkolodo ujraindulas).
@@ -212,8 +242,11 @@ namespace AccessModScene
 			for ( std::map<std::string, ActiveScene>::const_iterator it = m_active.begin();
 				it != m_active.end(); ++it )
 			{
-				if ( it->second.announced ||
-					( it->second.known && it->second.major ) )
+				// Szünet legfeljebb 90 mp: ha a jelenetvég esemény
+				// elmarad vagy loop tartja aktívan, az odavezetés
+				// ne ragadjon jelenetszünetben (állapot=9 a naplóban).
+				if ( it->second.pause &&
+					m_now - it->second.startTime < 90.0 )
 					return true;
 			}
 			return false;
@@ -235,8 +268,13 @@ namespace AccessModScene
 		{
 			bool known;
 			bool major;
-			bool announced;
-			ActiveScene() : known( false ), major( false ), announced( false ) {}
+			bool announced; // leírás bemondva
+			bool tracked;   // beszélő bemondásához követve
+			bool pause;     // odavezetés szünetel alatta
+			double startTime;
+			ActiveScene() : known( false ), major( false ),
+				announced( false ), tracked( false ), pause( false ),
+				startTime( 0.0 ) {}
 		};
 
 		int m_mode;
@@ -247,6 +285,7 @@ namespace AccessModScene
 		std::map<std::string, double> m_lastEndTime;
 		std::string m_lastSpeaker;
 		double m_lastSpeakerTime;
+		double m_now;
 		std::string m_lastAnnouncedKey;
 	};
 }

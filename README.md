@@ -206,6 +206,17 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   érkezik meg, kliensoldali célkereséssel folytatja. Alyx
   követése B-vel és G-vel is dinamikus: újratervez, mellette
   várakozik, és bemondja, hol van Alyx.
+- **Darabolt szerverüzenetek és jelenetjavítás (0.9.7).** A Source
+  motor user message korlátja 255 bájt: a szkenner pillanatképét,
+  az odavezetési útvonalat és a célpontlistát a szerver most
+  sorszámozott darabokban küldi, a kliens összefűzi és darabonként
+  naplózza. A laborjelenetek pontos koreografiafájl alapján
+  illeszkednek (lab01–lab04, teleport01), a nag/loop kis jelenetek
+  nem mondanak leírást és nem szüneteltetik az odavezetést, a
+  beszélő bemondása megmarad. Alyx követésénél a pontos
+  osztályegyezés kötelező. Az **I** diagnosztika bemondja az
+  automission és jelenetszünet állapotát, az utolsó szkenner
+  objektum-, darab- és nyers entitásszámát.
 - **Üdítőautomata és automission (0.9.6).** Kleiner laborjának
   titkos bejárata, az üdítőautomata modellnév alapján kerül be a
   szkennerbe magyar névvel, küldetéscélként jelölve: **V** bemondja,

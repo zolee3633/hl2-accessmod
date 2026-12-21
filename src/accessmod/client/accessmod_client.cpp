@@ -19,6 +19,7 @@
 #include "../shared/action_assist.h"
 #include "../shared/automission.h"
 #include "../shared/version.h"
+#include "../shared/usermsg_chunk.h"
 #include "c_baseplayer.h"
 #include "c_baseentity.h"
 #include "c_basecombatweapon.h"
@@ -158,6 +159,11 @@ static AccessModTarget::Selector s_targetSelector;
 static AccessModTarget::ReloadMonitor s_reloadMonitor;
 static int s_pendingTargetCycle = 0; // +1 következő, -1 előző, 0 nincs
 static float s_lastTargetScanTime = -10.0f;
+// Darabolt user message összefűzés (0.9.7, 255 bájtos korlát).
+static int s_targetChunkSeq = -1;
+static int s_targetChunksExpected = 0;
+static int s_targetChunksReceived = 0;
+static std::vector<AccessModTarget::Candidate> s_targetChunkAccum;
 static bool s_autoFireHeld = false;
 
 static void StopAutoFire()
@@ -180,8 +186,22 @@ static void RequestTargetScan()
 // célpontléptetés végrehajtása.
 static void __MsgFunc_AccessModTargets( bf_read &msg )
 {
+	int seq = msg.ReadByte();
+	int chunkIdx = msg.ReadByte();
+	int chunkCount = msg.ReadByte();
+	int total = msg.ReadByte();
 	int count = msg.ReadByte();
-	std::vector<AccessModTarget::Candidate> snapshot;
+	if ( seq != s_targetChunkSeq || chunkIdx == 0 )
+	{
+		s_targetChunkSeq = seq;
+		s_targetChunksExpected = chunkCount;
+		s_targetChunksReceived = 0;
+		s_targetChunkAccum.clear();
+	}
+	++s_targetChunksReceived;
+	std::vector<AccessModTarget::Candidate> &snapshot = s_targetChunkAccum;
+	AccessModLog::Write( "Celpont darab fogadva: seq=%d darab=%d/%d ebben=%d osszes=%d",
+		seq, chunkIdx + 1, chunkCount, count, total );
 	const AccessModMissionStep *step = AccessModMission::CurrentStep();
 	for ( int i = 0; i < count; ++i )
 	{
@@ -214,6 +234,8 @@ static void __MsgFunc_AccessModTargets( bf_read &msg )
 			snapshot.push_back( cand );
 	}
 
+	if ( s_targetChunksReceived < s_targetChunksExpected )
+		return; // még jönnek darabok
 	AccessModTarget::Events ev = s_targetSelector.Update( snapshot );
 	if ( ev.killed )
 	{
@@ -759,6 +781,22 @@ static std::string s_autoMissionStepId;
 static float s_obstacleRequestTime = -100.0f;
 static float s_diagnoseRequestTime = -100.0f;
 static int s_lastScanObjectCount = 0;
+static int s_scanChunkSeq = -1;
+static int s_scanChunksExpected = 0;
+static int s_scanChunksReceived = 0;
+static int s_scanChunkTotal = 0;
+static int s_scanChunkRaw = 0;
+static std::vector<AccessModScan::Object> s_scanChunkAccum;
+static int s_lastScanChunks = 0;
+static float s_lastScanResponseTime = -100.0f;
+static int s_navChunkSeq = -1;
+static int s_navChunksExpected = 0;
+static int s_navChunksReceived = 0;
+static std::vector<AccessModNav::Waypoint> s_navChunkAccum;
+static std::string s_navChunkDetail;
+static std::string s_navChunkGoalName;
+static int s_navChunkSource = 0;
+static AccessModNav::Vec3 s_navChunkGoal;
 
 static void StopNavMovement()
 {
@@ -1063,8 +1101,28 @@ static void UpdateScanWatchdog( float now )
 
 static void __MsgFunc_AccessModScan( bf_read &msg )
 {
+	// Darabolt pillanatkép (0.9.7): fejléc seq/darab/darabszám/
+	// összes objektum/ebben a darabban/nyers entitásszám.
+	int seq = msg.ReadByte();
+	int chunkIdx = msg.ReadByte();
+	int chunkCount = msg.ReadByte();
+	int total = msg.ReadByte();
 	int count = msg.ReadByte();
-	std::vector<AccessModScan::Object> snapshot;
+	int rawCount = msg.ReadShort();
+	if ( seq != s_scanChunkSeq || chunkIdx == 0 )
+	{
+		s_scanChunkSeq = seq;
+		s_scanChunksExpected = chunkCount;
+		s_scanChunksReceived = 0;
+		s_scanChunkTotal = total;
+		s_scanChunkRaw = rawCount;
+		s_scanChunkAccum.clear();
+	}
+	++s_scanChunksReceived;
+	s_lastScanResponseTime = gpGlobals ? gpGlobals->curtime : 0.0f;
+	AccessModLog::Write(
+		"Szkenner darab fogadva: seq=%d darab=%d/%d ebben=%d osszes=%d nyers=%d",
+		seq, chunkIdx + 1, chunkCount, count, total, rawCount );
 	const AccessModMissionStep *step = AccessModMission::CurrentStep();
 	for ( int i = 0; i < count; ++i )
 	{
@@ -1095,28 +1153,54 @@ static void __MsgFunc_AccessModScan( bf_read &msg )
 		if ( step && AccessModScan::MatchesMissionTarget( o,
 			step->targetClass, step->targetName ) )
 			o.missionObjective = true;
-		snapshot.push_back( o );
+		s_scanChunkAccum.push_back( o );
 	}
+	if ( s_scanChunksReceived < s_scanChunksExpected )
+		return; // még jönnek darabok, watchdog nem szól közbe
+	s_lastScanChunks = s_scanChunksExpected;
 	AccessModLog::Write(
-		"Szkenner valasz a szervertol: %d objektum", count );
+		"Szkenner valasz a szervertol: %d objektum, %d darabban, nyers=%d",
+		(int)s_scanChunkAccum.size(), s_scanChunksExpected,
+		s_scanChunkRaw );
 	int action = s_pendingScanAction;
 	s_pendingScanAction = 0;
-	ProcessScanSnapshot( snapshot, action, count, "szerver" );
+	ProcessScanSnapshot( s_scanChunkAccum, action, s_scanChunkRaw,
+		"szerver" );
 }
 
 static void __MsgFunc_AccessModNavPath( bf_read &msg )
 {
-	int count = msg.ReadByte();
+	// Darabolt útvonalüzenet (0.9.7).
+	int seq = msg.ReadByte();
+	int chunkIdx = msg.ReadByte();
+	int chunkCount = msg.ReadByte();
+	int totalWaypoints = msg.ReadByte();
 	int source = msg.ReadByte();
 	AccessModNav::Vec3 goalPos;
 	goalPos.x = msg.ReadFloat();
 	goalPos.y = msg.ReadFloat();
 	goalPos.z = msg.ReadFloat();
-	char goalName[256];
-	msg.ReadString( goalName, sizeof( goalName ) );
-	char detail[1024];
-	msg.ReadString( detail, sizeof( detail ) );
-	std::vector<AccessModNav::Waypoint> path;
+	char goalNamePart[256];
+	msg.ReadString( goalNamePart, sizeof( goalNamePart ) );
+	char detailPart[256];
+	msg.ReadString( detailPart, sizeof( detailPart ) );
+	int count = msg.ReadByte();
+	if ( seq != s_navChunkSeq || chunkIdx == 0 )
+	{
+		s_navChunkSeq = seq;
+		s_navChunksExpected = chunkCount;
+		s_navChunksReceived = 0;
+		s_navChunkAccum.clear();
+		s_navChunkDetail.clear();
+		s_navChunkGoalName = goalNamePart;
+		s_navChunkSource = source;
+		s_navChunkGoal = goalPos;
+	}
+	++s_navChunksReceived;
+	s_navChunkDetail += detailPart;
+	AccessModLog::Write(
+		"Utvonal darab fogadva: seq=%d darab=%d/%d utpont_ebben=%d osszes=%d forras=%d",
+		seq, chunkIdx + 1, chunkCount, count, totalWaypoints, source );
 	for ( int i = 0; i < count; ++i )
 	{
 		AccessModNav::Waypoint wp;
@@ -1124,8 +1208,18 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 		wp.pos.y = msg.ReadFloat();
 		wp.pos.z = msg.ReadFloat();
 		wp.kind = msg.ReadByte();
-		path.push_back( wp );
+		s_navChunkAccum.push_back( wp );
 	}
+	if ( s_navChunksReceived < s_navChunksExpected )
+		return;
+	std::vector<AccessModNav::Waypoint> path = s_navChunkAccum;
+	goalPos = s_navChunkGoal;
+	source = s_navChunkSource;
+	std::string goalNameStr = s_navChunkGoalName;
+	std::string detailStr = s_navChunkDetail;
+	const char *goalName = goalNameStr.c_str();
+	const char *detail = detailStr.c_str();
+	count = (int)path.size();
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 	AccessModNav::Vec3 playerPos;
 	if ( pPlayer )
@@ -1923,9 +2017,12 @@ static void CC_NavToggle()
 	s_navStepId = step ? step->id : "";
 	bool scenePaused = AccessModSceneGuide::GuidancePaused();
 	AccessModLog::Write(
-		"Odavezetes G: lepes=%s action=%s target_class=%s jelenet_szunet=%d",
+		"Odavezetes G: lepes=%s action=%s target_class=%s jelenet_szunet=%d "
+		"automission_convar=%d automission_fut=%d kivalasztott=%d",
 		step ? step->id.c_str() : "-", step ? step->action.c_str() : "-",
-		step ? step->targetClass.c_str() : "-", scenePaused ? 1 : 0 );
+		step ? step->targetClass.c_str() : "-", scenePaused ? 1 : 0,
+		accessmod_automission.GetBool() ? 1 : 0,
+		s_autoMission.Running() ? 1 : 0, s_selectedScanId );
 	if ( scenePaused )
 		SpeakIfEnabled( "Jelenet zajlik. Az odavezetést elindítom, de a "
 			"mozgás a jelenet végéig szünetel, utána folytatódik.",
@@ -2272,8 +2369,21 @@ static void CC_Diagnose()
 		step ? step->id.c_str() : "-" );
 	// 0.9.5: kliensoldali entitásgyűjtés nincs (összeomlás-
 	// javítás); a diagnosztika a szerver célfeloldását kéri.
-	SpeakIfEnabled( "Diagnosztika kérése elküldve a játéknak.",
-		AccessModSpeechQueue::PRIO_RESPONSE, true );
+	{
+		char buf[640];
+		snprintf( buf, sizeof( buf ),
+			"Diagnosztika: automission %s, fut: %s. Jelenetszünet: %s. "
+			"Utolsó szkenner: %d objektum, %d darabban érkezett, "
+			"nyers entitás %d. Feladat: %s. Kérem a szerver "
+			"célfeloldását is.",
+			accessmod_automission.GetBool() ? "bekapcsolva" : "kikapcsolva",
+			s_autoMission.Running() ? "igen" : "nem",
+			AccessModSceneGuide::GuidancePaused() ? "igen" : "nem",
+			s_lastScanObjectCount, s_lastScanChunks, s_lastScanRawCount,
+			step ? step->title.c_str() : "nincs" );
+		SpeakIfEnabled( buf, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Diagnosztika helyi: %s", buf );
+	}
 	s_diagnoseRequestTime = gpGlobals ? gpGlobals->curtime : 0.0f;
 	AccessModLog::Write( "Diagnosztika keres a szervernek." );
 	ExecServerCmd( cmd, true );
