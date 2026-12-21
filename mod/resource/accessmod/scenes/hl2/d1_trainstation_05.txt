@@ -1,45 +1,97 @@
 // Half-Life 2 - AccessMod jelenetleírások
-// Pálya: d1_trainstation_05 (A Red Letter Day - jelenetek a laborban)
-//
-// A leírások a pálya ismert jelenetei alapján készültek, saját magyar
-// összefoglalással (nem a játék feliratszövegével). Az illesztés
-// egyelőre részleges (match_scene_contains): a pontos entitásneveket
-// és koreografiafájlokat az első játékbeli teszt naplója alapján
-// rögzítjük. Játékbeli igazolásra vár.
-//
-// Formátum: lásd a szülő mappa README.md fájlját.
+// Pálya: d1_trainstation_05 (A Red Letter Day - Dr. Kleiner laborja)
+// Saját magyar összefoglalások. Illesztés: match_scene_contains
+// részletek; ha egyik sem illeszkedik, a mod sorrendben a következő,
+// még be nem mondott jelenetet mondja be ezen a pályán (szekvenciális
+// tartalék), hogy a laborjelenetek ne maradjanak narráció nélkül.
 
 "scenes"
 {
 	"map"		"d1_trainstation_05"
-	"title"		"A Red Letter Day - jelenetek a laborban"
+	"title"		"A Red Letter Day - Dr. Kleiner laborja"
 
 	"scene"
 	{
-		"id"		"trainstation05_labor"
-		"title"		"Találkozás Kleinerrel és Barneyval"
-		"description"		"Dr. Kleiner laborjában a tudós és Barney fogad. Megbeszélik, hogy a teleporttal Eli Vance laborjába küldenek téged és Alyxot, mielőtt a katonák rátok találnak."
-		"speakers"		"Dr. Kleiner, Barney és Alyx"
-		"dialogue"		"Kleiner örül, hogy épségben megérkeztél, Barney viccelődik a régi időkről. A terv: Alyx megy át először a teleporton, utána te."
-		"player_action"		"Maradj a laborban, és kövesd az utasításaikat: előbb a HEV ruhát veszed fel."
-		"after"		"Menj a tárolóhoz, és vedd fel a HEV ruhát."
-		"duration_hint"		"kb. két percig"
-		"match_scene_contains"		"kleiner"
-		"major"		"1"
+		"id"			"trainstation05_megerkezes"
+		"title"			"Megérkezés Dr. Kleiner laborjába"
+		"description"		"Alyx egy üdítőautomata mögé rejtett titkos átjárón át Dr. Kleiner laborjába vezet. A labor zsúfolt, gépekkel, monitorokkal és egy nagy teleportberendezéssel tele."
+		"speakers"		"Alyx"
+		"dialogue"		"Alyx megmutatja a titkos bejáratot, és bevezet a laborba, ahol Dr. Kleiner már vár."
+		"player_action"		"Kövesd Alyxot a laborba, és maradj a közelében."
+		"after"			"Hallgasd Dr. Kleiner és Barney beszélgetését."
+		"duration_hint"		"kb. egy percig"
+		"match_scene_contains"	"k_lab"
+		"major"			"1"
 	}
 
 	"scene"
 	{
-		"id"		"trainstation05_teleport_jelenet"
-		"title"		"A teleport félresikerül"
-		"description"		"A teleportgép működésbe lép, Alyx átjut, de amikor rajtad a sor, a gép meghibásodik. Villanások és torzulások közepette nem Eli laborjába érkezel, hanem a város egy másik pontjára, a katonák közelébe."
+		"id"			"trainstation05_kleiner_beszelgetes"
+		"title"			"Dr. Kleiner, Barney és Alyx beszélgetése"
+		"description"		"Dr. Kleiner laborjában a tudós, Barney és Alyx fogad. Megbeszélik a tervet: a teleporttal Eli Vance laborjába küldenek téged és Alyxot, mielőtt a katonák rátok találnak."
+		"speakers"		"Dr. Kleiner, Barney és Alyx"
+		"dialogue"		"Kleiner örül, hogy épségben megérkeztél, Barney viccelődik a régi időkről. A terv: Alyx megy át először a teleporton, utána te. Előbb azonban fel kell venned a HEV ruhát."
+		"player_action"		"Maradj a laborban, és hallgasd végig a beszélgetést."
+		"after"			"Vedd fel a HEV ruhát a tárolóból."
+		"duration_hint"		"kb. két percig"
+		"match_scene_contains"	"kleiner"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"trainstation05_hev"
+		"title"			"A HEV ruha felvétele"
+		"description"		"Barney kinyitja a tárolót, amelyben a HEV védőruhád vár. A ruha páncélt, zseblámpát és hangjelzéseket ad."
+		"speakers"		"Barney és Dr. Kleiner"
+		"dialogue"		"Barney megmutatja a ruhát, Kleiner a teleport előkészítéséről beszél."
+		"player_action"		"Menj a tárolóhoz, használd a panelt, és lépj be a ruháért."
+		"after"			"Segíts a teleport előkészítésében."
+		"duration_hint"		"kb. egy percig"
+		"match_scene_contains"	"suit"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"trainstation05_lamarr"
+		"title"			"Lamarr, a fejrák megjelenése"
+		"description"		"Dr. Kleiner házi fejrákja, Lamarr kiszabadul és a laborban ugrál. Kleiner nyugtat mindenkit: Lamarrnak nincs foga, nem veszélyes, csak szeret a fejekre ugrani."
+		"speakers"		"Dr. Kleiner és Barney"
+		"dialogue"		"Kleiner Lamarrt hívja, Barney panaszkodik, hogy a fejrák már megint szabadon van."
+		"player_action"		"Maradj nyugodtan, Lamarr nem bánt. Hallgasd végig a jelenetet."
+		"after"			"Folytasd a teleport előkészítését Kleiner utasításai szerint."
+		"duration_hint"		"kb. fél percig"
+		"match_scene_contains"	"lamarr"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"trainstation05_teleport_elokeszites"
+		"title"			"A teleport előkészítése, Alyx átmegy"
+		"description"		"Kleiner és Alyx beindítja a teleportgépet. Egy kábel kilazul, neked kell visszadugnod, majd a piros kapcsolót megnyomnod. Alyx belép a platformra, és sikeresen átjut Eli laborjába."
+		"speakers"		"Dr. Kleiner, Alyx és Barney"
+		"dialogue"		"Kleiner utasításokat ad a kábelről és a kapcsolóról. Alyx elbúcsúzik, a gép működésbe lép, és Alyx eltűnik a teleportban."
+		"player_action"		"Dugd vissza a kilazult kábelt, nyomd meg a piros kapcsolót, amikor Kleiner mondja, majd várj a platform közelében."
+		"after"			"Most rajtad a sor: lépj be a teleportplatformra."
+		"duration_hint"		"kb. két percig"
+		"match_scene_contains"	"teleport"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"trainstation05_teleport_jelenet"
+		"title"			"A teleport félresikerül"
+		"description"		"Belépsz a teleportba, de Lamarr felugrik a gépre, és a teleport meghibásodik. Villanások és torzulások közepette nem Eli laborjába érkezel, hanem a város egy másik pontjára, a katonák közelébe."
 		"speakers"		"Dr. Kleiner, Alyx és Barney"
 		"dialogue"		"Kleiner és Barney kétségbeesetten próbálja helyrehozni a gépet, miközben te a teleportban rekedsz. Végül a gép kivet magából, rossz helyen."
 		"player_action"		"Állj a platformon, és hallgasd végig a jelenetet: mozogni nem kell."
-		"after"		"A járdáról leugorva folytasd az utat; Barney hamarosan a segítségedre siet egy feszítővassal."
+		"after"			"A járdáról leugorva folytasd az utat; Barney hamarosan a segítségedre siet egy feszítővassal."
 		"duration_hint"		"kb. két percig"
-		"match_scene_contains"		"kleiner"
-		"major"		"1"
+		"match_scene_contains"	"headcrab"
+		"major"			"1"
 	}
 
 }

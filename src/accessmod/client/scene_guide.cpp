@@ -41,6 +41,7 @@ struct SceneEntry
 };
 
 static std::vector<SceneEntry> s_entries;
+static std::vector<std::string> s_announcedSceneIds;
 static AccessModScene::Monitor s_monitor;
 static std::string s_mapName;
 static std::string s_lastDescription; // ismétléshez (J billentyű)
@@ -87,6 +88,7 @@ static std::vector<std::string> Tokenize( const std::string &content )
 void AccessModSceneGuide::LoadForMap( const char *pGameDir, const char *pMapName )
 {
 	s_entries.clear();
+	s_announcedSceneIds.clear();
 	s_monitor.Reset();
 	s_lastDescription.clear();
 	s_lastWasTest = false;
@@ -268,6 +270,34 @@ void AccessModSceneGuide::HandleEvent( int type, const std::string &entityName,
 	{
 		const SceneEntry *entry = FindEntry( entityName, sceneFile );
 		bool background = AccessModScene::IsBackgroundScene( className, entityName, sceneFile );
+		if ( !entry && !background )
+		{
+			// Szekvenciális tartalék (0.9.3): ha a koreografiafájl
+			// neve egyik illesztőre sem illik (pl. Kleiner laborja),
+			// sorrendben a következő, még be nem mondott fontos
+			// jelenetet mondjuk be ezen a pályán, hogy ne maradjon
+			// narráció nélkül a szakasz.
+			for ( size_t i = 0; i < s_entries.size(); ++i )
+			{
+				if ( !s_entries[i].major )
+					continue;
+				bool seen = false;
+				for ( size_t k = 0; k < s_announcedSceneIds.size(); ++k )
+					if ( s_announcedSceneIds[k] == s_entries[i].id )
+						seen = true;
+				if ( !seen )
+				{
+					entry = &s_entries[i];
+					AccessModLog::Write(
+						"Jelenet szekvencialis tartalek: %s (entitas=%s fajl=%s)",
+						entry->id.c_str(), entityName.c_str(),
+						sceneFile.c_str() );
+					break;
+				}
+			}
+		}
+		if ( entry )
+			s_announcedSceneIds.push_back( entry->id );
 		AccessModScene::Decision d = s_monitor.OnStart( key, entry != NULL,
 			entry ? entry->major : true, background, now );
 		if ( d.announce )
