@@ -43,7 +43,7 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   előtagjából is felismeri (HL2: `d1_`/`d2_`/`d3_`, Episode One:
   `ep1_`, Episode Two: `ep2_`), és pályabetöltéskor bemondja.
 - Induláskor az NVDA magyarul bemondja a verziószámot is: „AccessMod
-  0.8.4 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
+  0.9.0 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
   képernyőolvasó, SAPI tartalékhang szólal meg. A verziószám a
   bemondott menü címében és az `accessmod_version` paranccsal is
   lekérdezhető, hibajelentéshez ezt add meg.
@@ -140,21 +140,28 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   („fölötted 2 méterrel"). Ismeretlen entitásosztályra értelmes
   tartalék név hangzik el, hogy a naplóból azonosítható legyen.
   A szkenner műveletei a billentyűbeállító menüben átköthetők.
-- **Automatikus odavezetés váza.** A **G** billentyű elindítja vagy
-  leállítja az odavezetést az aktuális küldetéslépés céljához (ha a
-  lépéshez még nincs célpont, a szkennerben kiválasztott objektumhoz).
-  A szerver útvonalat tervez (A* keresés waypoint-gráfon: ajtók,
-  létrák, liftek, használható tárgyak és — ha elérhetők — a pálya
-  AI node pontjai; a motor betöltött AI node-graphjának közvetlen
-  olvasása a Windows-buildkor igazolandó következő lépés, a .ain
-  fájlt a mod nem parszolja, csak diagnosztikát naplóz róla).
-  Útvonal híján egyenes vonalú vezetés indul elakadás-kezeléssel.
-  Bemondások: indulás, útvonal hossza, ajtó/lift/létra, elakadás és
-  helyreállítás (megállás, oldalazás, ugrás, újratervezés),
-  megérkezés. Jelenet alatt az odavezetés szünetel, mozgásbillentyű
-  lenyomása azonnal megállítja. Őszintén: ez váz — a mozgásvezérlés
-  egyelőre konzolparancsokkal történik, a végleges CreateMove-alapú
-  vezérlés és a játékbeli igazolás a Windows-build után következik.
+- **Automatikus odavezetés (0.9.0).** A **G** billentyű elindítja vagy
+  leállítja az odavezetést az aktuális küldetéslépés céljához, és
+  minden esetben bemondott visszajelzést ad: indulás a céllal és a
+  távolsággal, vagy a pontos ok, ha nem indulhat. A cél feloldása:
+  célentitás (Alyx, Barney, fegyver, HEV ruha), ennek híján a pálya
+  kijárata vagy a következő szakasz landmarkja, így a korai HL2
+  lépéseknél is van valós cél. A szerver a motor betöltött AI
+  node-graphján tervez útvonalat A* kereséssel (ajtó-útpontokkal,
+  útvonal-egyszerűsítéssel); tartalékként ajtó-/használható-entitás
+  gráf, végső esetben egyenes vonalú vezetés elakadás-kezeléssel.
+  Követési lépéseknél (pl. Alyx az Episode One-ban) a cél mozgását
+  követi: időközönként újratervez, a társ mellett várakozik, és
+  továbbinduláskor folytatja. Bemondások: indulás, útvonal hossza,
+  haladás 10 másodpercenként, ajtó/lift/létra, elakadás és
+  helyreállítás (megállás és ajtóhasználat-próba, oldalazás, ugrás,
+  újratervezés, végül bemondott hiba), megérkezés. Jelenet alatt a
+  mozgás szünetel, a jelenet végén folytatódik; jelenet alatt nyomott
+  G is bemondja ezt. Mozgásbillentyű lenyomása azonnal megállítja.
+  A cél közelében a karakter lassít. Őszintén: a mozgásvezérlés
+  konzolparancsokkal történik (+forward/+walk/+use, nézés
+  SetViewAngles-szal); a CreateMove-alapú vezérlés akkor kerül sorra,
+  ha a játékbeli teszt azt mutatja, hogy ez nem elég megbízható.
 - Diagnosztikai entitásnapló, amelyből a további pályák lépésadatbázisa
   és az automatikus odavezetés célpontjai készülnek.
 - Teljes naplózás a mod mappájába, hibakereséshez visszaküldhető fájlokkal.
@@ -218,7 +225,7 @@ kicsomagolod az új zipet. A mod legfeljebb bemondott értesítést ad
 arról, hogy új verzió érhető el (kikapcsolható:
 `accessmod_update_check 0`).
 
-Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.8.4
+Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.9.0
 betöltve”), a bemondott menü (F2) címében is szerepel, és az
 `accessmod_version` konzolparancs is bemondja. Hibajelentéshez mindig
 add meg a verziószámot.
@@ -300,7 +307,7 @@ Ha az új verzióval gond van, vissza tudsz állni:
 
 1. Indítsd el az NVDA-t.
 2. Indítsd el a modot a Steam könyvtárból vagy a parancsikonnal.
-   Induláskor hallanod kell: „AccessMod 0.8.4 betöltve.
+   Induláskor hallanod kell: „AccessMod 0.9.0 betöltve.
    Képernyőolvasó észlelve: NVDA.”
 3. Nyomd meg az **F2** billentyűt: a bemondott AccessMod menü szólal
    meg. **F3** következő elem, **F4** kiválasztás, **F5** vissza.
@@ -431,7 +438,7 @@ Beállítások (konzolban vagy `cfg/accessmod.cfg`-ben):
 - `accessmod_scan_range 40` — szkenner hatótávolsága méterben.
 - `accessmod_scan_clock 1` — óralap szerinti irány bemondása a
   szkennerben ki/be.
-- `accessmod_nav_progress_interval 15` — odavezetés közben a
+- `accessmod_nav_progress_interval 10` — odavezetés közben a
   hátralévő távolság bemondásának időköze másodpercben (0 = ki).
 - `accessmod_adaptive_help 1` — adaptív segítség felajánlása többszöri
   halál/elakadás után. A mod felajánlja az erősebb segítséget, de soha
@@ -550,7 +557,7 @@ A telepíthető csomag Windowson készül, két úton:
    tools, Windows SDK), Git és Python 3 mellett:
 
    ```powershell
-   .\ci\build-windows.ps1 -Version 0.8.4
+   .\ci\build-windows.ps1 -Version 0.9.0
    ```
 
 A build rögzített commitról tölti le a Valve Source SDK 2013-at

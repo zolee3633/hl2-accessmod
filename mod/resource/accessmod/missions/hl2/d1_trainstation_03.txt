@@ -13,6 +13,7 @@
 //
 // Formátum: lásd a szülő mappa README.md fájlját.
 
+// Odavezetés: G billentyű minden lépésnél célt keres (entitás vagy pályakijárat).
 "mission"
 {
 	"map"		"d1_trainstation_03"

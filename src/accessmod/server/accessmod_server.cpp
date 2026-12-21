@@ -9,6 +9,9 @@
 #include "util.h"
 #include "basecombatcharacter.h"
 #include "ai_basenpc.h"
+#include "ai_network.h"
+#include "ai_node.h"
+#include "ai_link.h"
 #include "../shared/targeting.h"
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
@@ -351,26 +354,16 @@ static void AccessMod_CheckAinFile( const char *pMapName )
 		info.mapVersion );
 }
 
-// Útvonaltervezés az odavezetéshez (accessmod_nav_path x y z).
+// Útvonaltervezés az odavezetéshez (accessmod_nav_path x y z, illetve
+// accessmod_nav_mission <target_class|-> <action>).
 //
-// Elsődleges terv (Windows-buildkor igazolandó): a motorba betöltött
-// AI node-graph olvasása (ai_network.h: CAI_Network / g_pAINetwork,
-// CAI_Node és kapcsolatai), node-onként egy gráfponttal, kapcsolatonként
-// éllel, típusfelárral (ugrás/mászás drága, ajtó feláras). A pontos
-// SDK API-t a buildnapló alapján kell véglegesíteni, ezért ez a rész
-// egyelőre kikapcsolt váz:
-//
-// #if 0
-//   for each CAI_Node in g_pAINetwork: graph.AddNode( node->GetOrigin() )
-//   for each link: graph.AddEdge( from, to, cost + typePenalty )
-// #endif
-//
-// Aktív tartalék: waypoint-gráf a pálya entitásaiból — info_node
-// pontok (ha a motor nem távolította el őket), ajtók, létrák, liftek
-// és használható tárgyak pozíciói, plusz a játékos és a cél. Élek a
-// közeli pontok között, látóvonal-ellenőrzéssel (trace), A* kereséssel
-// (shared/navigation.h). Ha így sincs út, a kliens egyenes vonalú
-// vezetést kap elakadás-kezeléssel, vagy hibaüzenetet.
+// Elsődleges forrás: a motorba betöltött AI node-graph (g_pBigAINet,
+// CAI_Node + CAI_Link). Az info_node entitásokat a motor betöltéskor
+// eltávolítja, ezért entitás-alapú gráf önmagában nem elég: a korábbi
+// változat ezért esett vissza egyenes vonalú vezetésre. A node-okból
+// A* gráf épül (shared/navigation.h), a játékos és a cél a legközelebbi,
+// rálátással elérhető node-okhoz kapcsolódik. Tartalék: ajtó- és
+// használható entitások waypoint-gráfja látóvonal-ellenőrzéssel.
 static bool AccessMod_HasLineOfSight( const Vector &from, const Vector &to,
 	CBasePlayer *pPlayer )
 {
@@ -379,19 +372,201 @@ static bool AccessMod_HasLineOfSight( const Vector &from, const Vector &to,
 	return tr.fraction >= 0.99f;
 }
 
-void AccessMod_SendNavPath( const Vector &goal )
+static void AccessMod_SendPathMessage( CBasePlayer *pPlayer,
+	const std::vector<AccessModNav::Waypoint> &waypoints,
+	const Vector &goal, const std::string &goalNameHu, int source )
 {
-	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
-	if ( !pPlayer )
-		return;
-	Vector start = pPlayer->GetAbsOrigin();
+	CSingleUserRecipientFilter filter( pPlayer );
+	filter.MakeReliable();
+	UserMessageBegin( filter, "AccessModNavPath" );
+		WRITE_BYTE( (int)waypoints.size() );
+		WRITE_BYTE( source ); // 0=AI node-graph, 1=entitas, 2=nincs ut
+		WRITE_FLOAT( goal.x );
+		WRITE_FLOAT( goal.y );
+		WRITE_FLOAT( goal.z );
+		WRITE_STRING( goalNameHu.c_str() );
+		for ( size_t i = 0; i < waypoints.size(); ++i )
+		{
+			WRITE_FLOAT( waypoints[i].pos.x );
+			WRITE_FLOAT( waypoints[i].pos.y );
+			WRITE_FLOAT( waypoints[i].pos.z );
+			WRITE_BYTE( waypoints[i].kind );
+		}
+	MessageEnd();
+}
 
-	struct WaypointEnt
+// Útvonal egyszerűsítése: köztes útpont kihagyható, ha egyenes
+// látóvonal van a két szomszédja között (string pulling). Ajtó/lift/
+// létra útpontot soha nem hagyunk ki, mert ott cselekedni kell.
+static std::vector<AccessModNav::Waypoint> AccessMod_SimplifyPath(
+	const std::vector<AccessModNav::Waypoint> &path, CBasePlayer *pPlayer )
+{
+	if ( path.size() <= 2 )
+		return path;
+	std::vector<AccessModNav::Waypoint> out;
+	out.push_back( path[0] );
+	size_t anchor = 0;
+	for ( size_t i = 2; i < path.size(); ++i )
 	{
-		Vector pos;
-		int kind;
-		float score;
-	};
+		bool keepMiddle = path[i - 1].kind != AccessModNav::WP_NORMAL;
+		Vector a( path[anchor].pos.x, path[anchor].pos.y,
+			path[anchor].pos.z + 36.0f );
+		Vector b( path[i].pos.x, path[i].pos.y, path[i].pos.z + 36.0f );
+		if ( keepMiddle || !AccessMod_HasLineOfSight( a, b, pPlayer ) )
+		{
+			out.push_back( path[i - 1] );
+			anchor = i - 1;
+		}
+	}
+	out.push_back( path.back() );
+	return out;
+}
+
+static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
+	CBasePlayer *pPlayer, const Vector &start, const Vector &goal,
+	int &outNodeCount, int &outLinkCount )
+{
+	outNodeCount = 0;
+	outLinkCount = 0;
+	std::vector<AccessModNav::Waypoint> empty;
+	if ( !g_pBigAINet || g_pBigAINet->NumNodes() <= 0 )
+		return empty;
+
+	// Ajtók pozíciói: a közelükben lévő node ajtó-útpont lesz, hogy a
+	// kliens megálljon és használja az ajtót.
+	std::vector<Vector> doors;
+	for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
+		pEnt = gEntList.NextEnt( pEnt ) )
+	{
+		const char *pClass = pEnt->GetClassname();
+		if ( pClass && AccessModScan::IsDoorClass( pClass ) )
+			doors.push_back( pEnt->WorldSpaceCenter() );
+	}
+
+	AccessModNav::Graph graph;
+	std::vector<int> nodeIndex; // AI node id -> graph index, -1 ha kihagyva
+	int numAi = g_pBigAINet->NumNodes();
+	nodeIndex.assign( (size_t)numAi, -1 );
+	for ( int i = 0; i < numAi; ++i )
+	{
+		CAI_Node *pNode = g_pBigAINet->GetNode( i, false );
+		if ( !pNode )
+			continue;
+		if ( pNode->GetType() != NODE_GROUND &&
+			pNode->GetType() != NODE_CLIMB )
+			continue;
+		Vector o = pNode->GetOrigin();
+		int kind = AccessModNav::WP_NORMAL;
+		if ( pNode->GetType() == NODE_CLIMB )
+			kind = AccessModNav::WP_LADDER;
+		else
+		{
+			for ( size_t d = 0; d < doors.size(); ++d )
+			{
+				if ( o.DistTo( doors[d] ) < 90.0f )
+				{
+					kind = AccessModNav::WP_DOOR;
+					break;
+				}
+			}
+		}
+		nodeIndex[(size_t)i] = graph.AddNode(
+			AccessModNav::Vec3( o.x, o.y, o.z ), kind );
+	}
+	outNodeCount = graph.NodeCount();
+	if ( outNodeCount == 0 )
+		return empty;
+	for ( int i = 0; i < numAi; ++i )
+	{
+		int from = nodeIndex[(size_t)i];
+		if ( from < 0 )
+			continue;
+		CAI_Node *pNode = g_pBigAINet->GetNode( i, false );
+		if ( !pNode )
+			continue;
+		for ( int l = 0; l < pNode->NumLinks(); ++l )
+		{
+			CAI_Link *pLink = pNode->GetLinkByIndex( l );
+			if ( !pLink )
+				continue;
+			int destId = pLink->DestNodeID( i );
+			if ( destId < 0 || destId >= numAi )
+				continue;
+			int to = nodeIndex[(size_t)destId];
+			if ( to < 0 )
+				continue;
+			float cost = AccessModNav::Dist( graph.GetNode( from ).pos,
+				graph.GetNode( to ).pos );
+			if ( graph.GetNode( to ).kind == AccessModNav::WP_LADDER )
+				cost *= 1.5f;
+			if ( graph.GetNode( to ).kind == AccessModNav::WP_DOOR )
+				cost += 50.0f;
+			graph.AddEdge( from, to, cost );
+			++outLinkCount;
+		}
+	}
+
+	int startNode = graph.AddNode(
+		AccessModNav::Vec3( start.x, start.y, start.z ) );
+	int goalNode = graph.AddNode(
+		AccessModNav::Vec3( goal.x, goal.y, goal.z ),
+		AccessModNav::WP_GOAL );
+
+	// Játékos/cél bekötése a legközelebbi node-okhoz rálátással;
+	// rálátás nélkül csak a legközelebbi néhányhoz, felárral.
+	struct Cand { int idx; float dist; bool los; };
+	for ( int pass = 0; pass < 2; ++pass )
+	{
+		Vector point = pass == 0 ? start : goal;
+		std::vector<Cand> cands;
+		for ( int i = 0; i < outNodeCount; ++i )
+		{
+			AccessModNav::Vec3 np = graph.GetNode( i ).pos;
+			float d = point.DistTo( Vector( np.x, np.y, np.z ) );
+			if ( d > 25.0f * 39.37f )
+				continue;
+			Cand c;
+			c.idx = i;
+			c.dist = d;
+			c.los = AccessMod_HasLineOfSight(
+				Vector( point.x, point.y, point.z + 36.0f ),
+				Vector( np.x, np.y, np.z + 36.0f ), pPlayer );
+			cands.push_back( c );
+		}
+		std::sort( cands.begin(), cands.end(),
+			[]( const Cand &a, const Cand &b ) { return a.dist < b.dist; } );
+		int linked = 0;
+		for ( size_t i = 0; i < cands.size() && linked < 10; ++i )
+		{
+			if ( !cands[i].los && linked >= 3 )
+				continue;
+			float cost = cands[i].dist + ( cands[i].los ? 0.0f : 400.0f );
+			if ( pass == 0 )
+				graph.AddEdge( startNode, cands[i].idx, cost );
+			else
+				graph.AddEdge( cands[i].idx, goalNode, cost );
+			++linked;
+		}
+		AccessModLog::Write(
+			"Odavezetes AI graf bekotes: %s jelolt=%d bekotve=%d",
+			pass == 0 ? "jatekos" : "cel", (int)cands.size(), linked );
+	}
+
+	AccessModNav::PathResult path = AccessModNav::FindPath( graph,
+		startNode, goalNode, std::vector<int>() );
+	if ( !path.found || path.waypoints.size() < 2 )
+		return empty;
+	std::vector<AccessModNav::Waypoint> waypoints = path.waypoints;
+	waypoints.erase( waypoints.begin() ); // játékos kezdőpontja nem útpont
+	waypoints.back().pos = AccessModNav::Vec3( goal.x, goal.y, goal.z );
+	waypoints.back().kind = AccessModNav::WP_GOAL;
+	return AccessMod_SimplifyPath( waypoints, pPlayer );
+}
+
+static std::vector<AccessModNav::Waypoint> AccessMod_PlanEntityPath(
+	CBasePlayer *pPlayer, const Vector &start, const Vector &goal )
+{
+	struct WaypointEnt { Vector pos; int kind; float score; };
 	std::vector<WaypointEnt> ents;
 	for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
 		pEnt = gEntList.NextEnt( pEnt ) )
@@ -401,9 +576,7 @@ void AccessMod_SendNavPath( const Vector &goal )
 			continue;
 		std::string cls = pClass;
 		int kind = AccessModNav::WP_NORMAL;
-		bool isWaypoint =
-			AccessModScan::StartsWithStr( cls, "info_node" ) ||
-			AccessModScan::IsDoorClass( cls ) ||
+		bool isWaypoint = AccessModScan::IsDoorClass( cls ) ||
 			AccessModScan::IsUsableClass( cls );
 		if ( AccessModScan::IsDoorClass( cls ) )
 			kind = AccessModNav::WP_DOOR;
@@ -438,8 +611,7 @@ void AccessMod_SendNavPath( const Vector &goal )
 		graph.AddNode(
 			AccessModNav::Vec3( ents[i].pos.x, ents[i].pos.y, ents[i].pos.z ),
 			ents[i].kind );
-
-	const float kMaxEdgeUnits = 30.0f * 39.37f; // 30 méter
+	const float kMaxEdgeUnits = 30.0f * 39.37f;
 	for ( int i = 0; i < graph.NodeCount(); ++i )
 	{
 		for ( int j = i + 1; j < graph.NodeCount(); ++j )
@@ -449,32 +621,23 @@ void AccessMod_SendNavPath( const Vector &goal )
 			float dist = AccessModNav::Dist( a, b );
 			if ( dist > kMaxEdgeUnits )
 				continue;
-			// A játékos-cél közvetlen él csak rálátással mehet, különben
-			// a waypointok kikerülnék a falakat "átvágva".
-			Vector va( a.x, a.y, a.z + 36.0f );
-			Vector vb( b.x, b.y, b.z + 36.0f );
-			if ( !AccessMod_HasLineOfSight( va, vb, pPlayer ) )
+			if ( !AccessMod_HasLineOfSight(
+				Vector( a.x, a.y, a.z + 36.0f ),
+				Vector( b.x, b.y, b.z + 36.0f ), pPlayer ) )
 				continue;
 			float cost = dist;
 			if ( graph.GetNode( i ).kind == AccessModNav::WP_DOOR ||
 				graph.GetNode( j ).kind == AccessModNav::WP_DOOR )
 				cost += 100.0f;
-			if ( graph.GetNode( i ).kind == AccessModNav::WP_LIFT ||
-				graph.GetNode( j ).kind == AccessModNav::WP_LIFT ||
-				graph.GetNode( i ).kind == AccessModNav::WP_LADDER ||
-				graph.GetNode( j ).kind == AccessModNav::WP_LADDER )
-				cost += 300.0f;
 			graph.AddLink( i, j, cost );
 		}
 	}
-
 	AccessModNav::PathResult path = AccessModNav::FindPath( graph, 0,
 		goalNode, std::vector<int>() );
 	std::vector<AccessModNav::Waypoint> waypoints;
 	if ( path.found )
 	{
 		waypoints = path.waypoints;
-		// A kezdőpont (játékos) nem kell útpontnak.
 		if ( waypoints.size() > 1 )
 			waypoints.erase( waypoints.begin() );
 		if ( !waypoints.empty() )
@@ -484,7 +647,27 @@ void AccessMod_SendNavPath( const Vector &goal )
 			waypoints.back().kind = AccessModNav::WP_GOAL;
 		}
 	}
-	// User message méretkorlát: legfeljebb 64 útpont, mintavételezve.
+	return waypoints;
+}
+
+void AccessMod_SendNavPath( const Vector &goal,
+	const std::string &goalNameHu )
+{
+	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
+	if ( !pPlayer )
+		return;
+	Vector start = pPlayer->GetAbsOrigin();
+	int nodeCount = 0, linkCount = 0;
+	std::vector<AccessModNav::Waypoint> waypoints =
+		AccessMod_PlanAiPath( pPlayer, start, goal, nodeCount, linkCount );
+	int source = 0;
+	if ( waypoints.empty() )
+	{
+		waypoints = AccessMod_PlanEntityPath( pPlayer, start, goal );
+		source = 1;
+	}
+	if ( waypoints.empty() )
+		source = 2;
 	while ( waypoints.size() > 64 )
 	{
 		std::vector<AccessModNav::Waypoint> sampled;
@@ -494,24 +677,109 @@ void AccessMod_SendNavPath( const Vector &goal )
 			sampled.push_back( waypoints.back() );
 		waypoints = sampled;
 	}
-
 	AccessModLog::Write(
-		"Odavezetes utvonal: cel=%.0f %.0f %.0f waypoint-entitas=%d node=%d talalt=%d utpont=%d",
-		goal.x, goal.y, goal.z, (int)ents.size(), graph.NodeCount(),
-		path.found ? 1 : 0, (int)waypoints.size() );
+		"Odavezetes utvonal: cel=%s pozicio=%.0f %.0f %.0f forras=%d "
+		"ai_node=%d ai_link=%d utpont=%d jatekos=%.0f %.0f %.0f",
+		goalNameHu.c_str(), goal.x, goal.y, goal.z, source,
+		nodeCount, linkCount, (int)waypoints.size(),
+		start.x, start.y, start.z );
+	AccessMod_SendPathMessage( pPlayer, waypoints, goal, goalNameHu, source );
+}
 
-	CSingleUserRecipientFilter filter( pPlayer );
-	filter.MakeReliable();
-	UserMessageBegin( filter, "AccessModNavPath" );
-		WRITE_BYTE( (int)waypoints.size() );
-		for ( size_t i = 0; i < waypoints.size(); ++i )
+// Küldetéscél feloldása entitásból: target_class esetén a legközelebbi
+// élő ilyen entitás (Alyx, Barney, fegyver, ruha...), egyébként a
+// pálya kijárata (trigger_changelevel), landmark vagy ajtó. Így a
+// goto lépéseknek koordináta nélkül is valós céljuk van.
+void AccessMod_SendMissionNav( const std::string &targetClass,
+	const std::string &action, const std::string &stepTitleHu )
+{
+	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
+	if ( !pPlayer )
+		return;
+	Vector start = pPlayer->GetAbsOrigin();
+	CBaseEntity *best = NULL;
+	float bestDist = 0.0f;
+	std::string goalNameHu = stepTitleHu;
+	if ( !targetClass.empty() && targetClass != "-" )
+	{
+		for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
+			pEnt = gEntList.NextEnt( pEnt ) )
 		{
-			WRITE_FLOAT( waypoints[i].pos.x );
-			WRITE_FLOAT( waypoints[i].pos.y );
-			WRITE_FLOAT( waypoints[i].pos.z );
-			WRITE_BYTE( waypoints[i].kind );
+			if ( pEnt == pPlayer || !pEnt->GetClassname() ||
+				targetClass != pEnt->GetClassname() )
+				continue;
+			if ( AccessModScan::StartsWithStr( targetClass, "npc_" ) &&
+				pEnt->GetHealth() <= 0 )
+				continue;
+			if ( pEnt->GetOwnerEntity() != NULL )
+				continue; // kézben lévő tárgy nem cél
+			float d = start.DistTo( pEnt->GetAbsOrigin() );
+			if ( !best || d < bestDist )
+			{
+				best = pEnt;
+				bestDist = d;
+			}
 		}
-	MessageEnd();
+		if ( best )
+		{
+			AccessModScan::Object o;
+			o.className = best->GetClassname();
+			o.entityName = best->GetEntityName().ToCStr();
+			goalNameHu = AccessModScan::NameHu( o );
+		}
+	}
+	if ( !best )
+	{
+		const char *exitClasses[] = {
+			"trigger_changelevel", "info_landmark",
+			"func_door", "prop_door_rotating", NULL
+		};
+		for ( int c = 0; exitClasses[c] && !best; ++c )
+		{
+			for ( CBaseEntity *pEnt = gEntList.FirstEnt(); pEnt != NULL;
+				pEnt = gEntList.NextEnt( pEnt ) )
+			{
+				if ( !pEnt->GetClassname() ||
+					std::string( exitClasses[c] ) != pEnt->GetClassname() )
+					continue;
+				float d = start.DistTo( pEnt->WorldSpaceCenter() );
+				if ( !best || d < bestDist )
+				{
+					best = pEnt;
+					bestDist = d;
+				}
+			}
+			if ( best && c == 0 )
+				goalNameHu = "a pálya kijárata";
+			else if ( best && c == 1 )
+				goalNameHu = "a következő szakasz";
+			else if ( best )
+				goalNameHu = "a legközelebbi ajtó";
+		}
+	}
+	if ( !best )
+	{
+		AccessModLog::Write(
+			"Odavezetes cel feloldas SIKERTELEN: class=%s action=%s",
+			targetClass.c_str(), action.c_str() );
+		std::vector<AccessModNav::Waypoint> empty;
+		AccessMod_SendPathMessage( pPlayer, empty, start, goalNameHu, 2 );
+		return;
+	}
+	Vector goal = best->GetAbsOrigin();
+	// Trigger/ajtó középpontja magasabban van; a cél a padló szintje.
+	if ( std::string( best->GetClassname() ) == "trigger_changelevel" ||
+		AccessModScan::IsDoorClass( best->GetClassname() ) )
+	{
+		Vector center = best->WorldSpaceCenter();
+		goal = Vector( center.x, center.y, start.z );
+	}
+	AccessModLog::Write(
+		"Odavezetes cel feloldva: class=%s nev=%s cel=%.0f %.0f %.0f "
+		"tavolsag_m=%.1f",
+		best->GetClassname(), best->GetEntityName().ToCStr(),
+		goal.x, goal.y, goal.z, bestDist / 39.37f );
+	AccessMod_SendNavPath( goal, goalNameHu );
 }
 
 static void CC_NavPath( const CCommand &args )
@@ -523,8 +791,19 @@ static void CC_NavPath( const CCommand &args )
 	}
 	Vector goal( (float)atof( args[1] ), (float)atof( args[2] ),
 		(float)atof( args[3] ) );
-	AccessMod_SendNavPath( goal );
+	AccessMod_SendNavPath( goal, "a kiválasztott cél" );
 }
+
+static void CC_NavMission( const CCommand &args )
+{
+	std::string targetClass = args.ArgC() > 1 ? args[1] : "-";
+	std::string action = args.ArgC() > 2 ? args[2] : "goto";
+	AccessMod_SendMissionNav( targetClass, action, "a következő feladat célja" );
+}
+static ConCommand accessmod_nav_mission( "accessmod_nav_mission",
+	CC_NavMission,
+	"Odavezetes a kuldetescelhoz (target_class action), AccessModNavPath uzenet",
+	FCVAR_GAMEDLL );
 static ConCommand accessmod_nav_path( "accessmod_nav_path", CC_NavPath,
 	"Utvonaltervezes az odavezetes celjahoz (x y z), AccessModNavPath uzenet",
 	FCVAR_GAMEDLL );

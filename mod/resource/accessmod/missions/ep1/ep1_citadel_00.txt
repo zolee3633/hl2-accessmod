@@ -11,6 +11,7 @@
 //
 // Formátum: lásd az ugyanebben a mappában lévő README.md fájlt.
 
+// Odavezetés: G billentyű minden lépésnél célt keres (entitás vagy pályakijárat).
 "mission"
 {
 	"map"		"ep1_citadel_00"

@@ -361,6 +361,7 @@ namespace AccessModNav
 		bool strafeLeft;
 		bool strafeRight;
 		bool jump;
+		bool walk;           // lassu haladas (cel/utpont kozeleben)
 		bool use;            // egyszeri használat-impulzus ebben a képkockában
 		bool hasDesiredYaw;
 		float desiredYawDeg; // kívánt nézési irány (Source yaw, fok)
@@ -369,7 +370,7 @@ namespace AccessModNav
 		int state;           // State
 		Decision()
 			: forward( false ), strafeLeft( false ), strafeRight( false ),
-			  jump( false ), use( false ), hasDesiredYaw( false ),
+			  jump( false ), walk( false ), use( false ), hasDesiredYaw( false ),
 			  desiredYawDeg( 0.0f ), requestReplan( false ),
 			  state( STATE_IDLE ) {}
 	};
@@ -399,7 +400,8 @@ namespace AccessModNav
 			: m_state( STATE_IDLE ), m_resumeState( STATE_MOVING ),
 			  m_waypointIndex( 0 ),
 			  m_stateSince( 0.0 ), m_anchorTime( 0.0 ),
-			  m_recoveries( 0 ), m_strafeRight( true ),
+			  m_recoveries( 0 ), m_replans( 0 ), m_goalRadiusMeters( 1.4f ),
+			  m_strafeRight( true ),
 			  m_useSent( false ), m_lastProgressAnnounce( -1000.0 ),
 			  m_progressInterval( 15.0 ), m_unitsPerMeter( 39.37f ) {}
 
@@ -421,23 +423,44 @@ namespace AccessModNav
 
 		// Odavezetés indítása útvonaltervezéssel: a kliens kérje meg a
 		// szervertől az útvonalat, majd SetPath()-szal adja át.
+		void SetGoalRadiusMeters( float meters )
+		{
+			m_goalRadiusMeters = meters > 0.3f ? meters : 0.3f;
+		}
+
 		std::string BeginPlanning( const Vec3 &goalPos,
-			const std::string &goalNameHu, double now )
+			const std::string &goalNameHu, double now,
+			const Vec3 *playerPos = NULL, bool quiet = false )
 		{
 			m_goalPos = goalPos;
 			m_goalName = goalNameHu;
 			m_path.clear();
 			m_waypointIndex = 0;
 			m_recoveries = 0;
+			if ( !quiet )
+				m_replans = 0;
 			m_state = STATE_PLANNING;
 			m_stateSince = now;
+			if ( quiet )
+				return "";
+			char buf[512];
+			if ( playerPos )
+			{
+				float meters = Dist( *playerPos, goalPos ) / m_unitsPerMeter;
+				snprintf( buf, sizeof( buf ),
+					"Odavezetés indul: %s, légvonalban körülbelül %d méter. "
+					"Útvonal tervezése.",
+					goalNameHu.c_str(),
+					(int)std::floor( meters + 0.5f ) );
+				return buf;
+			}
 			return "Odavezetés indul: " + goalNameHu +
 				". Útvonal tervezése.";
 		}
 
 		// Szervertől kapott útvonal átadása. Üres útvonal = nincs út.
 		std::string SetPath( const std::vector<Waypoint> &path, double now,
-			const Vec3 &playerPos )
+			const Vec3 &playerPos, bool quiet = false )
 		{
 			if ( path.empty() )
 			{
@@ -454,6 +477,13 @@ namespace AccessModNav
 			ResetAnchor( now, playerPos );
 			char buf[512];
 			float meters = RemainingMeters( playerPos );
+			if ( quiet )
+			{
+				snprintf( buf, sizeof( buf ),
+					"Új útvonal kész, még körülbelül %d méter: %s.",
+					(int)std::floor( meters + 0.5f ), m_goalName.c_str() );
+				return buf;
+			}
 			snprintf( buf, sizeof( buf ),
 				"Útvonal kész, %d útpont, körülbelül %d méter. Indulás: %s.",
 				(int)m_path.size(), (int)std::floor( meters + 0.5f ),
@@ -536,7 +566,8 @@ namespace AccessModNav
 			const Waypoint &wp = m_path[m_waypointIndex];
 			float dist2d = Dist2D( playerPos, wp.pos );
 			float reachRadius = ( wp.kind == WP_GOAL )
-				? 1.6f * m_unitsPerMeter : 1.1f * m_unitsPerMeter;
+				? m_goalRadiusMeters * m_unitsPerMeter
+				: 0.9f * m_unitsPerMeter;
 
 			// Állapotfüggő várakozások (ajtó/lift/létra).
 			if ( m_state == STATE_DOOR || m_state == STATE_LIFT ||
@@ -574,6 +605,8 @@ namespace AccessModNav
 				double elapsed = now - m_stateSince;
 				if ( m_state == STATE_RECOVER_STOP )
 				{
+					if ( elapsed < 0.1 )
+						d.use = true; // hatha ajto all elottunk
 					if ( elapsed >= 0.5 )
 						EnterState( STATE_RECOVER_STRAFE, now );
 				}
@@ -635,11 +668,9 @@ namespace AccessModNav
 			float yawErr = AngleDiffDeg( desiredYaw, playerYawDeg );
 			d.hasDesiredYaw = true;
 			d.desiredYawDeg = desiredYaw;
-			d.forward = std::fabs( yawErr ) < 60.0f;
-			if ( yawErr > 25.0f )
-				d.strafeRight = true;
-			else if ( yawErr < -25.0f )
-				d.strafeLeft = true;
+			d.forward = std::fabs( yawErr ) < 50.0f;
+			// Cel/utpont kozeleben lassitunk, hogy ne fussunk tul rajta.
+			d.walk = d.forward && dist2d < 2.5f * m_unitsPerMeter;
 
 			// Elakadásészlelés: ha 2,5 másodperc alatt alig mozdultunk
 			// az anchorponthoz képest, helyreállítás indul. Három
@@ -661,6 +692,18 @@ namespace AccessModNav
 				if ( m_recoveries >= 3 )
 				{
 					m_recoveries = 0;
+					++m_replans;
+					if ( m_replans > 3 )
+					{
+						m_state = STATE_FAILED;
+						d.state = m_state;
+						d.messageHu =
+							"Nem tudok továbbjutni a célhoz: " + m_goalName +
+							". Az odavezetés leállt. Próbáld meg kézzel "
+							"közelebb menni, vagy kérd újra az odavezetést a "
+							"G billentyűvel.";
+						return d;
+					}
 					d.requestReplan = true;
 					d.messageHu =
 						"Elakadtam, új útvonalat tervezek a célhoz.";
@@ -681,8 +724,10 @@ namespace AccessModNav
 				m_lastProgressAnnounce = now;
 				char buf[256];
 				snprintf( buf, sizeof( buf ),
-					"Odavezetés folyamatban: még körülbelül %d méter a célig.",
-					(int)std::floor( RemainingMeters( playerPos ) + 0.5f ) );
+					"Odavezetés folyamatban: még körülbelül %d méter a célig, "
+					"%d. útpont a %d-ból.",
+					(int)std::floor( RemainingMeters( playerPos ) + 0.5f ),
+					(int)m_waypointIndex + 1, (int)m_path.size() );
 				d.messageHu = buf;
 			}
 			d.state = m_state;
@@ -706,6 +751,7 @@ namespace AccessModNav
 		{
 			++m_waypointIndex;
 			m_recoveries = 0;
+			m_replans = 0;
 			ResetAnchor( now, playerPos );
 			if ( m_waypointIndex >= m_path.size() )
 				m_state = STATE_ARRIVED;
@@ -723,6 +769,8 @@ namespace AccessModNav
 		double m_anchorTime;
 		Vec3 m_anchorPos;
 		int m_recoveries;
+		int m_replans;
+		float m_goalRadiusMeters;
 		bool m_strafeRight;
 		bool m_useSent;
 		double m_lastProgressAnnounce;

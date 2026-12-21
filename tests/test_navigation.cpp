@@ -242,6 +242,79 @@ int main()
 		assert( c.Stop( true ).empty() ); // inaktívnál csend
 	}
 
+	
+	// Szimulalt haladas: a vezérlő döntései alapján mozgó játékos
+	// megérkezik a célhoz, a cél közelében lassít.
+	{
+		Controller c;
+		c.Configure( 0.0 );
+		c.BeginPlanning( Vec3( 1200, 400, 0 ), "cél", 0.0 );
+		std::vector<Waypoint> path;
+		path.push_back( Waypoint( Vec3( 600, 0, 0 ), WP_NORMAL ) );
+		path.push_back( Waypoint( Vec3( 1200, 400, 0 ), WP_GOAL ) );
+		c.SetPath( path, 0.0, Vec3( 0, 0, 0 ) );
+		Vec3 pos( 0, 0, 0 );
+		float yaw = 0.0f;
+		bool sawWalk = false;
+		for ( double t = 0.0; t < 120.0 && c.IsActive(); t += 0.1 )
+		{
+			Decision d = c.Update( t, pos, yaw, false );
+			if ( d.hasDesiredYaw )
+			{
+				float err = AngleDiffDeg( d.desiredYawDeg, yaw );
+				float turn = err > 18.0f ? 18.0f : err < -18.0f ? -18.0f : err;
+				yaw += turn;
+			}
+			if ( d.forward )
+			{
+				float speed = d.walk ? 60.0f : 180.0f; // egyseg/mp
+				if ( d.walk ) sawWalk = true;
+				float rad = yaw * 3.14159265f / 180.0f;
+				pos.x += std::cos( rad ) * speed * 0.1f;
+				pos.y += std::sin( rad ) * speed * 0.1f;
+			}
+		}
+		assert( c.GetState() == STATE_ARRIVED );
+		assert( sawWalk );
+	}
+
+	// Ismételt elakadás újratervezésekkel végül bemondott hibával áll le.
+	{
+		Controller c;
+		c.Configure( 0.0 );
+		c.BeginPlanning( Vec3( 2000, 0, 0 ), "cél", 0.0 );
+		std::vector<Waypoint> path;
+		path.push_back( Waypoint( Vec3( 2000, 0, 0 ), WP_GOAL ) );
+		c.SetPath( path, 0.0, Vec3( 0, 0, 0 ) );
+		bool failed = false;
+		for ( double t = 0.0; t < 300.0; t += 0.4 )
+		{
+			Decision d = c.Update( t, Vec3( 0, 0, 0 ), 0.0f, false );
+			if ( d.requestReplan )
+				c.SetPath( path, t, Vec3( 0, 0, 0 ), true );
+			if ( c.GetState() == STATE_FAILED )
+			{
+				failed = true;
+				assert( Contains( d.messageHu, "Nem tudok továbbjutni" ) );
+				break;
+			}
+		}
+		assert( failed );
+	}
+
+	// Csendes újratervezés (követés) rövid bemondást ad.
+	{
+		Controller c;
+		Vec3 player( 0, 0, 0 );
+		std::string msg = c.BeginPlanning( Vec3( 800, 0, 0 ), "Alyx",
+			0.0, &player, true );
+		assert( msg.empty() );
+		std::vector<Waypoint> path;
+		path.push_back( Waypoint( Vec3( 800, 0, 0 ), WP_GOAL ) );
+		msg = c.SetPath( path, 0.0, player, true );
+		assert( Contains( msg, "Új útvonal kész" ) );
+	}
+
 	printf( "test_navigation: OK\n" );
 	return 0;
 }
