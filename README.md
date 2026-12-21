@@ -43,7 +43,7 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   előtagjából is felismeri (HL2: `d1_`/`d2_`/`d3_`, Episode One:
   `ep1_`, Episode Two: `ep2_`), és pályabetöltéskor bemondja.
 - Induláskor az NVDA magyarul bemondja a verziószámot is: „AccessMod
-  0.9.2 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
+  0.9.3 betöltve”, és azt is, melyik képernyőolvasót észlelte. Ha nincs
   képernyőolvasó, SAPI tartalékhang szólal meg. A verziószám a
   bemondott menü címében és az `accessmod_version` paranccsal is
   lekérdezhető, hibajelentéshez ezt add meg.
@@ -140,7 +140,7 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   („fölötted 2 méterrel"). Ismeretlen entitásosztályra értelmes
   tartalék név hangzik el, hogy a naplóból azonosítható legyen.
   A szkenner műveletei a billentyűbeállító menüben átköthetők.
-- **Automatikus odavezetés (0.9.2).** A **G** billentyű elindítja vagy
+- **Automatikus odavezetés (0.9.3).** A **G** billentyű elindítja vagy
   leállítja az odavezetést az aktuális küldetéslépés céljához, és
   minden esetben bemondott visszajelzést ad: indulás a céllal és a
   távolsággal, vagy a pontos ok, ha nem indulhat. A cél feloldása:
@@ -158,11 +158,15 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   újratervezés, végül bemondott hiba), megérkezés. Jelenet alatt a
   mozgás szünetel, a jelenet végén folytatódik; jelenet alatt nyomott
   G is bemondja ezt. Mozgásbillentyű lenyomása azonnal megállítja.
-  A cél közelében a karakter lassít. Őszintén: a mozgásvezérlés
-  konzolparancsokkal történik (+forward/+walk/+use, nézés
-  SetViewAngles-szal); a CreateMove-alapú vezérlés akkor kerül sorra,
-  ha a játékbeli teszt azt mutatja, hogy ez nem elég megbízható.
-- **Célfeloldás és akciósegítség (0.9.2).** A G célkeresése teljes
+  A cél közelében a karakter lassít. A mozgásvezérlés CreateMove
+  hookkal történik: a mod közvetlenül a CUserCmd gombjait és
+  mozgásmezőit írja (a korábbi +forward konzolparancsos út nem
+  indította el megbízhatóan a karaktert). Ha az útvonal 3
+  másodpercen belül nem érkezik meg, egyenes vonalú tartalék
+  vezetés indul, bemondással. Megérkezéskor a mod felderíti és
+  bemondja a következő küldetéspontot; a G újraindításával a lánc
+  folytatható.
+- **Célfeloldás és akciósegítség (0.9.3).** A G célkeresése teljes
   pályás, távolságkorlát nélkül: név, név-minta (* joker), osztály és
   alias (ladder, crate, door), akció-kategória, pályakijárat, landmark,
   előrefelé eső ajtó sorrendben; bemondja, milyen célt talált és miért,
@@ -174,10 +178,11 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   rész-lépésre ugrik, G leállítja. A HL2 nyitó szakasz puzzle lépéseihez
   szkriptelt sor tartozik (raktár/ablak, sikátor/kerítés, deszkák,
   ablak, HEV ruha), máshol általános sor készül az akció típusából.
-- **Akadály-bemondás (0.9.2).** Az **O** billentyű megmondja, mi van
+- **Akadály-bemondás (0.9.3).** Az **O** billentyű megmondja, mi van
   előtted: fal, láda, kerítés, korlát, kapu, ajtó, NPC, távolsággal
-  és azzal, merre szabadabb az út. Mozgás közben közeledéskor
-  automatikusan bemondja a közeli akadályt (spamvédelemmel), és ha
+  és azzal, merre szabadabb az út. Odavezetés és akciósegítség
+  közben magától bemondja a közeli akadályokat, külön billentyű
+  nélkül (spamvédelemmel), és ha
   nekimegy valaminek, bemondja: „Nekiütköztél: láda. Szabad út
   balra.” A szkenner új **akadályok** kategóriája a ládákat,
   hordókat, kerítéseket és falrészeket is bemondja magyar névvel.
@@ -244,7 +249,7 @@ kicsomagolod az új zipet. A mod legfeljebb bemondott értesítést ad
 arról, hogy új verzió érhető el (kikapcsolható:
 `accessmod_update_check 0`).
 
-Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.9.2
+Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.9.3
 betöltve”), a bemondott menü (F2) címében is szerepel, és az
 `accessmod_version` konzolparancs is bemondja. Hibajelentéshez mindig
 add meg a verziószámot.
@@ -326,7 +331,7 @@ Ha az új verzióval gond van, vissza tudsz állni:
 
 1. Indítsd el az NVDA-t.
 2. Indítsd el a modot a Steam könyvtárból vagy a parancsikonnal.
-   Induláskor hallanod kell: „AccessMod 0.9.2 betöltve.
+   Induláskor hallanod kell: „AccessMod 0.9.3 betöltve.
    Képernyőolvasó észlelve: NVDA.”
 3. Nyomd meg az **F2** billentyűt: a bemondott AccessMod menü szólal
    meg. **F3** következő elem, **F4** kiválasztás, **F5** vissza.
@@ -576,7 +581,7 @@ A telepíthető csomag Windowson készül, két úton:
    tools, Windows SDK), Git és Python 3 mellett:
 
    ```powershell
-   .\ci\build-windows.ps1 -Version 0.9.2
+   .\ci\build-windows.ps1 -Version 0.9.3
    ```
 
 A build rögzített commitról tölti le a Valve Source SDK 2013-at

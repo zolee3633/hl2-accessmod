@@ -14,6 +14,8 @@
 #include "../shared/targeting.h"
 #include "../shared/scanner.h"
 #include "../shared/navigation.h"
+#include "../shared/move_command.h"
+#include "usercmd.h"
 #include "../shared/action_assist.h"
 #include "../shared/version.h"
 #include "c_baseplayer.h"
@@ -637,13 +639,13 @@ static AccessModScan::Scanner s_scanner;
 static int s_pendingScanAction = 0; // 1 áttekintés, 2 következő, 3 előző,
 // 4 odavezetés a küldetéscélhoz a pillanatkép alapján
 static AccessModNav::Controller s_nav;
-static bool s_navForwardHeld = false;
-static bool s_navLeftHeld = false;
-static bool s_navRightHeld = false;
-static bool s_navJumpHeld = false;
-static bool s_navUseHeld = false;
-static float s_navUseSince = 0.0f;
-static bool s_navWalkHeld = false;
+// Mozgásállapot a CreateMove hooknak (0.9.3): a navigáció és az
+// akciósegítség ezt állítja képkockánként, AccessMod_CreateMove
+// írja rá a CUserCmd-re. A korábbi +forward konzolparancsos út nem
+// indította el megbízhatóan a karaktert.
+static AccessModMove::State s_move;
+static float s_navUseSince = -100.0f;
+static float s_moveLastLog = 0.0f;
 // Kovetes-mod (pl. Alyx): a cel mozog, ezert idonkent ujratervezunk.
 static bool s_navFollow = false;
 static std::string s_navFollowClass;
@@ -653,8 +655,6 @@ static float s_navLastLog = 0.0f;
 static float s_navLastFrameTime = 0.0f;
 static std::string s_navStepId; // melyik kuldeteslepeshez indult az odavezetes
 static AccessModAction::Runner s_actionRunner;
-static bool s_actionDuckHeld = false;
-static bool s_actionAttack2Held = false;
 static float s_actionPhaseStarted = 0.0f;
 static bool s_actionUseSent = false;
 // Akadály-bemondás állapota (0.9.2).
@@ -666,25 +666,44 @@ static AccessModNav::Vec3 s_obstacleAnchorPos;
 static float s_obstacleAnchorTime = 0.0f;
 static bool s_obstacleAnchorValid = false;
 
-static void SetHeldCommand( bool want, bool &held, const char *onCmd,
-	const char *offCmd )
-{
-	if ( want == held || !engine )
-		return;
-	held = want;
-	ExecClientCmd( want ? onCmd : offCmd );
-}
-
 static void StopNavMovement()
 {
-	SetHeldCommand( false, s_navForwardHeld, "+forward", "-forward" );
-	SetHeldCommand( false, s_navLeftHeld, "+moveleft", "-moveleft" );
-	SetHeldCommand( false, s_navRightHeld, "+moveright", "-moveright" );
-	SetHeldCommand( false, s_navJumpHeld, "+jump", "-jump" );
-	SetHeldCommand( false, s_navUseHeld, "+use", "-use" );
-	SetHeldCommand( false, s_navWalkHeld, "+walk", "-walk" );
-	SetHeldCommand( false, s_actionDuckHeld, "+duck", "-duck" );
-	SetHeldCommand( false, s_actionAttack2Held, "+attack2", "-attack2" );
+	if ( s_move.Any() )
+		AccessModLog::Write( "Mozgas leallitva (CreateMove allapot torolve)." );
+	s_move.Clear();
+}
+
+// CreateMove hook (patch: CInput::CreateMove vége, a verified
+// másolat előtt). Közvetlenül a CUserCmd mezőit írjuk: gombok,
+// forwardmove/sidemove, nézési irány. Csak aktív navigáció/akció
+// alatt nyúlunk hozzá, kézi játékot nem írunk felül.
+void AccessMod_CreateMove( CUserCmd *cmd )
+{
+	if ( !cmd || !s_move.Any() )
+		return;
+	int buttons = cmd->buttons;
+	float fwd = cmd->forwardmove;
+	float side = cmd->sidemove;
+	if ( AccessModMove::Apply( s_move, buttons, fwd, side ) )
+	{
+		cmd->buttons = buttons;
+		cmd->forwardmove = fwd;
+		cmd->sidemove = side;
+	}
+	if ( s_move.hasDesiredYaw )
+		cmd->viewangles.y = s_move.desiredYawDeg;
+	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
+	if ( now - s_moveLastLog >= 2.0f )
+	{
+		s_moveLastLog = now;
+		AccessModLog::Write(
+			"CreateMove mozgas: elore=%d bal=%d jobb=%d ugras=%d "
+			"hasznalat=%d lassu=%d gombok=%d forwardmove=%.0f sidemove=%.0f",
+			s_move.forward ? 1 : 0, s_move.strafeLeft ? 1 : 0,
+			s_move.strafeRight ? 1 : 0, s_move.jump ? 1 : 0,
+			s_move.use ? 1 : 0, s_move.walk ? 1 : 0,
+			cmd->buttons, cmd->forwardmove, cmd->sidemove );
+	}
 }
 
 static void RequestScan( int pendingAction )
@@ -1005,38 +1024,25 @@ static void UpdateActionAssist( float now )
 	case AccessModAction::PHASE_USE:
 	case AccessModAction::PHASE_GRAB:
 	case AccessModAction::PHASE_DROP:
-		if ( !s_actionUseSent )
-		{
-			SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
-			s_navUseSince = now;
-			s_actionUseSent = true;
-		}
+		s_move.use = true;
 		break;
 	case AccessModAction::PHASE_CLIMB:
-		if ( !s_actionUseSent )
-		{
-			SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
-			s_navUseSince = now;
-			s_actionUseSent = true;
-		}
-		SetHeldCommand( true, s_navForwardHeld, "+forward", "-forward" );
+		s_move.use = true;
+		s_move.forward = true;
 		break;
 	case AccessModAction::PHASE_JUMP_FORWARD:
 	case AccessModAction::PHASE_JUMP_DOWN:
-		SetHeldCommand( true, s_navForwardHeld, "+forward", "-forward" );
-		SetHeldCommand( elapsed < 0.25f, s_navJumpHeld,
-			"+jump", "-jump" );
+		s_move.forward = true;
+		s_move.jump = elapsed < 0.25f;
 		break;
 	case AccessModAction::PHASE_CROUCH_JUMP:
-		SetHeldCommand( true, s_actionDuckHeld, "+duck", "-duck" );
-		SetHeldCommand( true, s_navForwardHeld, "+forward", "-forward" );
-		SetHeldCommand( elapsed < 0.3f, s_navJumpHeld,
-			"+jump", "-jump" );
+		s_move.duck = true;
+		s_move.forward = true;
+		s_move.jump = elapsed < 0.3f;
 		break;
 	case AccessModAction::PHASE_PULL:
 		// Gravitációs fegyver jobb gombja: tárgy magadhoz húzása.
-		SetHeldCommand( true, s_actionAttack2Held,
-			"+attack2", "-attack2" );
+		s_move.attack2 = true;
 		break;
 	default:
 		break;
@@ -1065,7 +1071,7 @@ static void UpdateObstacleWatch( float now )
 	}
 	Vector o = pPlayer->GetAbsOrigin();
 	AccessModNav::Vec3 pos( o.x, o.y, o.z );
-	bool wantMove = s_navForwardHeld ||
+	bool wantMove = s_move.forward ||
 		( g_pInputSystem && g_pInputSystem->IsButtonDown( KEY_W ) );
 	if ( !s_obstacleAnchorValid )
 	{
@@ -1088,9 +1094,13 @@ static void UpdateObstacleWatch( float now )
 				"Utkozes eszlelve: mozgas-szamdek mellett %.2f m / %.1f mp",
 				movedMeters, elapsed );
 		}
-		else if ( movedMeters >= 0.4f &&
-			now - s_obstacleLastAuto >= 1.5f )
+		else if ( ( movedMeters >= 0.4f ||
+				s_nav.IsActive() || s_actionRunner.IsActive() ) &&
+			now - s_obstacleLastAuto >= 1.2f )
 		{
+			// Navigáció/akció alatt magától szól az akadályról,
+			// külön O billentyű nélkül is (0.9.3); a szerver csak
+			// közeli akadálynál válaszol, a kliens spamvéd.
 			s_obstacleLastAuto = now;
 			ExecClientCmd( "accessmod_obstacle_request 1" );
 		}
@@ -1102,8 +1112,10 @@ static void UpdateObstacleWatch( float now )
 static void UpdateNavigation()
 {
 	float nowEarly = gpGlobals ? gpGlobals->curtime : 0.0f;
+	// Friss mozgásállapot minden képkockában: az akciósegítség és
+	// a navigáció tölti ki, a CreateMove hook hajtja végre.
+	s_move.Clear();
 	UpdateActionAssist( nowEarly );
-	UpdateObstacleWatch( nowEarly );
 	// Kovetes-mod: mozgo cel (Alyx) eseten idonkent ujrakeressuk a
 	// celt es ujratervezunk, akkor is, ha mar megerkeztunk hozza.
 	if ( s_navFollow && !AccessModSceneGuide::GuidancePaused() &&
@@ -1114,18 +1126,16 @@ static void UpdateNavigation()
 	}
 	if ( !s_nav.IsActive() )
 	{
-		StopNavMovement();
+		UpdateObstacleWatch( nowEarly );
 		return;
 	}
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
 	if ( !pPlayer || !engine )
 	{
-		StopNavMovement();
+		s_move.Clear();
 		return;
 	}
 	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
-	if ( s_navUseHeld && now - s_navUseSince > 0.15f )
-		SetHeldCommand( false, s_navUseHeld, "+use", "-use" );
 
 	// Kézi megszakítás: mozgásbillentyű lenyomása azonnal megállítja
 	// az odavezetést, hogy a játékos mindig ura maradjon a mozgásnak.
@@ -1169,16 +1179,15 @@ static void UpdateNavigation()
 		if ( turn < -maxTurn ) turn = -maxTurn;
 		view.y += turn;
 		engine->SetViewAngles( view );
+		s_move.hasDesiredYaw = true;
+		s_move.desiredYawDeg = view.y;
 	}
 	s_navLastFrameTime = now;
-	SetHeldCommand( decision.forward, s_navForwardHeld,
-		"+forward", "-forward" );
-	SetHeldCommand( decision.strafeLeft, s_navLeftHeld,
-		"+moveleft", "-moveleft" );
-	SetHeldCommand( decision.strafeRight, s_navRightHeld,
-		"+moveright", "-moveright" );
-	SetHeldCommand( decision.jump, s_navJumpHeld, "+jump", "-jump" );
-	SetHeldCommand( decision.walk, s_navWalkHeld, "+walk", "-walk" );
+	s_move.forward = s_move.forward || decision.forward;
+	s_move.strafeLeft = s_move.strafeLeft || decision.strafeLeft;
+	s_move.strafeRight = s_move.strafeRight || decision.strafeRight;
+	s_move.jump = s_move.jump || decision.jump;
+	s_move.walk = s_move.walk || decision.walk;
 	if ( now - s_navLastLog >= 2.0f )
 	{
 		s_navLastLog = now;
@@ -1190,10 +1199,20 @@ static void UpdateNavigation()
 			s_nav.GoalPos().x, s_nav.GoalPos().y, s_nav.GoalPos().z,
 			decision.forward ? 1 : 0, decision.walk ? 1 : 0 );
 	}
-	if ( decision.use && !s_navUseHeld )
+	if ( decision.use )
+		s_move.use = true;
+	if ( decision.requestStraightLine )
 	{
-		SetHeldCommand( true, s_navUseHeld, "+use", "-use" );
-		s_navUseSince = now;
+		// Tervezési időtúllépés tartaléka: egyenes vonal a célhoz.
+		std::vector<AccessModNav::Waypoint> path;
+		path.push_back( AccessModNav::Waypoint( s_nav.GoalPos(),
+			AccessModNav::WP_GOAL ) );
+		AccessModLog::Write(
+			"Odavezetes: tervezesi idotullepes, egyenes vonalu tartalek." );
+		SpeakIfEnabled( s_nav.SetPath( path, now,
+			AccessModNav::Vec3( origin.x, origin.y, origin.z ),
+			s_navFollow ),
+			AccessModSpeechQueue::PRIO_RESPONSE, false );
 	}
 	if ( decision.state == AccessModNav::STATE_ARRIVED &&
 		s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
@@ -1219,6 +1238,15 @@ static void UpdateNavigation()
 				step->id.c_str() );
 			s_navStepId.clear();
 			AccessModMission::NextStep( false );
+			// Következő küldetéspont felderítése és bemondása:
+			// a lánc G újraindításával folytatható a teleportig.
+			const AccessModMissionStep *next =
+				AccessModMission::CurrentStep();
+			if ( next && next != step )
+				SpeakIfEnabled(
+					"Következő küldetéspont: " + next->title +
+					". A G billentyűvel derítem fel és vezetlek oda.",
+					AccessModSpeechQueue::PRIO_RESPONSE, false );
 		}
 	}
 	if ( !decision.messageHu.empty() )
@@ -1249,8 +1277,7 @@ static void UpdateNavigation()
 			goal.x, goal.y, goal.z );
 		ExecClientCmd( cmd );
 	}
-	if ( !s_nav.IsActive() )
-		StopNavMovement();
+	UpdateObstacleWatch( now );
 }
 
 static void RequestScanOverviewOrNext()

@@ -315,6 +315,21 @@ int main()
 		assert( Contains( msg, "Új útvonal kész" ) );
 	}
 
+	// Tervezési időtúllépés: 3 mp után egyenes vonalú tartalék,
+	// bemondással, csak egyszer (0.9.3).
+	{
+		Controller c;
+		Vec3 player( 0, 0, 0 );
+		c.BeginPlanning( Vec3( 800, 0, 0 ), "cél", 0.0, &player );
+		Decision d = c.Update( 2.0, player, 0.0f, false );
+		assert( !d.requestStraightLine );
+		d = c.Update( 3.1, player, 0.0f, false );
+		assert( d.requestStraightLine );
+		assert( Contains( d.messageHu, "egyenes" ) );
+		d = c.Update( 4.0, player, 0.0f, false );
+		assert( !d.requestStraightLine );
+	}
+
 	printf( "test_navigation: OK\n" );
 	return 0;
 }

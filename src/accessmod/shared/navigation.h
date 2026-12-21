@@ -366,12 +366,14 @@ namespace AccessModNav
 		bool hasDesiredYaw;
 		float desiredYawDeg; // kívánt nézési irány (Source yaw, fok)
 		bool requestReplan;  // új útvonal kérése a szervertől
+		bool requestStraightLine; // tervezési időtúllépés: egyenes vonalú tartalék
 		std::string messageHu; // bemondandó szöveg, ha nem üres
 		int state;           // State
 		Decision()
 			: forward( false ), strafeLeft( false ), strafeRight( false ),
 			  jump( false ), walk( false ), use( false ), hasDesiredYaw( false ),
 			  desiredYawDeg( 0.0f ), requestReplan( false ),
+			  requestStraightLine( false ),
 			  state( STATE_IDLE ) {}
 	};
 
@@ -402,7 +404,7 @@ namespace AccessModNav
 			  m_stateSince( 0.0 ), m_anchorTime( 0.0 ),
 			  m_recoveries( 0 ), m_replans( 0 ), m_goalRadiusMeters( 1.4f ),
 			  m_strafeRight( true ),
-			  m_useSent( false ), m_lastProgressAnnounce( -1000.0 ),
+			  m_useSent( false ), m_planningFallbackSent( false ), m_lastProgressAnnounce( -1000.0 ),
 			  m_progressInterval( 15.0 ), m_unitsPerMeter( 39.37f ) {}
 
 		int GetState() const { return m_state; }
@@ -441,6 +443,7 @@ namespace AccessModNav
 				m_replans = 0;
 			m_state = STATE_PLANNING;
 			m_stateSince = now;
+			m_planningFallbackSent = false;
 			if ( quiet )
 				return "";
 			char buf[512];
@@ -527,8 +530,26 @@ namespace AccessModNav
 		{
 			Decision d;
 			d.state = m_state;
-			if ( !IsActive() || m_state == STATE_PLANNING )
+			if ( !IsActive() )
 				return d;
+			if ( m_state == STATE_PLANNING )
+			{
+				// Tervezési időtúllépés: ha az útvonal 3 mp-en belül
+				// nem érkezik meg a szervertől, nem várunk csendben:
+				// egyenes vonalú tartalék vezetést kérünk a klienstől,
+				// bemondással (0.9.3).
+				if ( now - m_stateSince >= 3.0 &&
+					!m_planningFallbackSent )
+				{
+					m_planningFallbackSent = true;
+					d.requestStraightLine = true;
+					d.messageHu =
+						"Az útvonal nem érkezett meg időben, egyenes "
+						"vonalban próbálok vezetni a célhoz. "
+						"Elakadáskor jelezni fogok.";
+				}
+				return d;
+			}
 
 			// Jelenet alatt szünet: megállunk, bemondjuk, a jelenet
 			// végén folytatjuk. (A jelenetjelzés már szünetelteti a
@@ -773,6 +794,7 @@ namespace AccessModNav
 		float m_goalRadiusMeters;
 		bool m_strafeRight;
 		bool m_useSent;
+		bool m_planningFallbackSent;
 		double m_lastProgressAnnounce;
 		double m_progressInterval;
 		float m_unitsPerMeter;

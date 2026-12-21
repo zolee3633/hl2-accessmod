@@ -182,3 +182,25 @@ index 8b535e5..d8fd486 100644
  
  #ifndef _X360
  	// NVNT register haptic user messages
+diff --git a/src/game/client/in_main.cpp b/src/game/client/in_main.cpp
+--- a/src/game/client/in_main.cpp
++++ b/src/game/client/in_main.cpp
+@@ -10,6 +10,7 @@
+ #include "cbase.h"
+ #include "kbutton.h"
+ #include "usercmd.h"
++#include "accessmod/accessmod_client.h"
+ #include "in_buttons.h"
+ #include "input.h"
+ #include "iviewrender.h"
+@@ -1287,6 +1288,9 @@ void CInput::CreateMove ( int sequence_number, float input_sample_frametime, bool active )
+ 	}
+ #endif
+ 
++	// AccessMod: navigacio/akciosegitseg mozgasa kozvetlenul a
++	// CUserCmd-re (a verified masolat es CRC elott).
++	AccessMod_CreateMove( cmd );
++
+ 	pVerified->m_cmd = *cmd;
+ 	pVerified->m_crc = cmd->GetChecksum();
+ }
