@@ -2148,48 +2148,6 @@ static void CC_ContextAction()
 	const AccessModMissionStep *step = AccessModMission::CurrentStep();
 	AccessModAction::Sequence seq;
 	s_actionNavFollow = false;
-	// Automission bekapcsolva és nincs szkenner-kiválasztás: G
-	// egyszeri megnyomása végigvezet a küldetéspontokon (0.9.6).
-	// Kiválasztott objektumnál a kézi G élvez elsőbbséget.
-	if ( accessmod_automission.GetBool() && s_selectedScanId < 0 )
-	{
-		if ( !s_autoMission.Enabled() )
-			s_autoMission.SetEnabled( true );
-		using namespace AccessModAutoMission;
-		Decision d = s_autoMission.Start( step != NULL,
-			step && ( step->combat || step->action == "combat" ) );
-		AccessModLog::Write( "Automission G inditas: lepes=%s dontes=%d",
-			step ? step->id.c_str() : "-", (int)d );
-		if ( d == DECIDE_START_STEP || d == DECIDE_WAIT_SCENE )
-		{
-			SpeakIfEnabled( "Automission indul: végigvezetlek a "
-				"küldetéspontokon. Jelenet alatt szünetelek, "
-				"harcban átadom az irányítást, G újraindításával "
-				"leállíthatod.",
-				AccessModSpeechQueue::PRIO_RESPONSE, true );
-			s_autoMissionPendingStart = true;
-			s_autoMissionStartDelay = scenePaused ? 0.0f : 0.5f;
-			return;
-		}
-		if ( d == DECIDE_HANDOVER_COMBAT )
-		{
-			SpeakIfEnabled( "Automission: harc következik ennél a "
-				"feladatnál, ezért nem indulok el automatikusan. "
-				"A T célpontot rögzít, a K a harcsegítség "
-				"fokozatát váltja, az F12 tovább lép, utána G "
-				"újraindítja az automissiont.",
-				AccessModSpeechQueue::PRIO_RESPONSE, true );
-			return;
-		}
-		if ( d == DECIDE_STOP_NO_STEP )
-		{
-			SpeakIfEnabled( "Automission nem indul: ehhez a pályához "
-				"még nincs küldetésútmutató. Kézi mód: V szkenner, "
-				"Shift+V kiválasztás, G odavezetés, B akciósegítség.",
-				AccessModSpeechQueue::PRIO_RESPONSE, true );
-			return;
-		}
-	}
 	// Szkennerben kiválasztott objektum (Shift+V) elsőbbséget élvez:
 	// B odavezet hozzá és végrehajtja a hozzá tartozó akciót
 	// (embernél követés/megállás előtte, tárgynál felvétel/használat).
