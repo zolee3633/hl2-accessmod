@@ -2911,8 +2911,19 @@ void AccessMod_ClientLevelInit( const char *pMapName )
 	s_navFollow = false;
 	s_scanner.Reset();
 	s_pendingScanAction = 0;
-	AccessModMission::LoadForMap( s_gameDir.c_str(), pMapName );
-	AccessModSceneGuide::LoadForMap( s_gameDir.c_str(), pMapName );
+	// Térképváltás (pl. Alyx mentése, d1_trainstation_04 -> 05):
+	// minden függő kérés és kiválasztás érvénytelen az új pályán.
+	s_selectedScanId = -1;
+	s_useCheckAt = -100.0f;
+	s_useKeyWasDown = false;
+	s_actionRunner.Stop();
+	s_pendingMissionNav = false;
+	AccessModLog::Write( "Terkevaltas: fuggoben levo keresek es "
+		"kivalasztas torolve." );
+	AccessModMission::LoadForMap( s_gameDir.c_str(),
+		s_currentMap.c_str() );
+	AccessModSceneGuide::LoadForMap( s_gameDir.c_str(),
+		s_currentMap.c_str() );
 	char buf[384];
 	AccessModCampaign::Campaign campaign = AccessModCampaign::Detect( pMapName );
 	if ( campaign != AccessModCampaign::CAMPAIGN_UNKNOWN )
