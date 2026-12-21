@@ -186,6 +186,26 @@ Amit a 0. mérföldkő tudni fog, ha a build és az első teszt sikerül:
   nekimegy valaminek, bemondja: „Nekiütköztél: láda. Szabad út
   balra.” A szkenner új **akadályok** kategóriája a ládákat,
   hordókat, kerítéseket és falrészeket is bemondja magyar névvel.
+- **Parancsútvonal, szkenner és kiválasztott cél (0.9.4).** A kliens
+  a szerverparancsokat (szkenner, útvonal, célfeloldás, akadály,
+  diagnosztika) mostantól a motor ServerCmd útvonalán küldi, és a
+  szerverparancsok kliens által végrehajtható jelölést kaptak: a
+  korábbi úton a szerver eldobhatta őket, ezért a szkenner válasza
+  és az útvonal elakadhatott. A **V** szkenner kliensoldalon is
+  gyűjt a kliens entitáslistából, így mindig van eredmény; üres
+  esetben bemondja az okot a nyers entitásszámmal. Az áttekintésben
+  az **emberek** kiemelt csoportban szerepelnek elöl: civilek,
+  rendőrök, Alyx, Barney, Kleiner névvel, iránnyal és távolsággal.
+  **Shift+V** kiválaszt egy objektumot: **G** odavezet hozzá
+  (embernél követéssel, helyzetbemondással), **B** odavezet és
+  végrehajtja a hozzá tartozó akciót (embernél követés/megállás
+  előtte, tárgynál felvétel/használat). A V áttekintés törli a
+  kiválasztást, utána G/B újra a küldetéscélt használja. A **B**
+  minden esetben elindul bemondással, vagy pontosan kimondja, miért
+  nem indulhat; ha a szerver útvonalválasza 3 másodpercen belül nem
+  érkezik meg, kliensoldali célkereséssel folytatja. Alyx
+  követése B-vel és G-vel is dinamikus: újratervez, mellette
+  várakozik, és bemondja, hol van Alyx.
 - **Teszt-ugrás (0.9.3).** A **Shift+F12** vagy a kampánymenü
   „Teszt: ugrás a következő pályára” pontja a következő pályára ugrik,
   bemondással. Egyértelműen tesztfunkció, nem a normál játékmenet
@@ -256,7 +276,7 @@ kicsomagolod az új zipet. A mod legfeljebb bemondott értesítést ad
 arról, hogy új verzió érhető el (kikapcsolható:
 `accessmod_update_check 0`).
 
-Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.9.3
+Melyik verzió fut nálad? Induláskor a mod bemondja („AccessMod 0.9.4
 betöltve”), a bemondott menü (F2) címében is szerepel, és az
 `accessmod_version` konzolparancs is bemondja. Hibajelentéshez mindig
 add meg a verziószámot.
@@ -338,7 +358,7 @@ Ha az új verzióval gond van, vissza tudsz állni:
 
 1. Indítsd el az NVDA-t.
 2. Indítsd el a modot a Steam könyvtárból vagy a parancsikonnal.
-   Induláskor hallanod kell: „AccessMod 0.9.3 betöltve.
+   Induláskor hallanod kell: „AccessMod 0.9.4 betöltve.
    Képernyőolvasó észlelve: NVDA.”
 3. Nyomd meg az **F2** billentyűt: a bemondott AccessMod menü szólal
    meg. **F3** következő elem, **F4** kiválasztás, **F5** vissza.
@@ -588,7 +608,7 @@ A telepíthető csomag Windowson készül, két úton:
    tools, Windows SDK), Git és Python 3 mellett:
 
    ```powershell
-   .\ci\build-windows.ps1 -Version 0.9.3
+   .\ci\build-windows.ps1 -Version 0.9.4
    ```
 
 A build rögzített commitról tölti le a Valve Source SDK 2013-at

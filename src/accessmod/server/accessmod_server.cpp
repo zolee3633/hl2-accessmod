@@ -69,9 +69,13 @@ void AccessMod_DumpEntities()
 	AccessModLog::Write( "Entitasnaplo kesz: %d entitas, fajl: %s", count, path.c_str() );
 }
 
-static void CC_DumpEntities() { AccessMod_DumpEntities(); }
+static void CC_DumpEntities()
+{
+	AccessModLog::Write( "Szerver parancs megkapva: accessmod_dump_entities" );
+	AccessMod_DumpEntities();
+}
 static ConCommand accessmod_dump_entities( "accessmod_dump_entities", CC_DumpEntities,
-	"Entitaslista naplozasa az accessmod_entities.log fajlba", FCVAR_GAMEDLL );
+	"Entitaslista naplozasa az accessmod_entities.log fajlba", FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 
 // Célpontjelöltek küldése a kliensnek (AccessModTargets user message).
 // A kliens T billentyűje és a rögzített célpont frissítése kéri
@@ -157,9 +161,13 @@ void AccessMod_SendTargets()
 	MessageEnd();
 }
 
-static void CC_TargetScan() { AccessMod_SendTargets(); }
+static void CC_TargetScan()
+{
+	AccessModLog::Write( "Szerver parancs megkapva: accessmod_target_scan" );
+	AccessMod_SendTargets();
+}
 static ConCommand accessmod_target_scan( "accessmod_target_scan", CC_TargetScan,
-	"Celpontjeloltek kuldese a kliensnek (AccessMod celzas)", FCVAR_GAMEDLL );
+	"Celpontjeloltek kuldese a kliensnek (AccessMod celzas)", FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 
 static void AccessMod_CheckAinFile( const char *pMapName );
 
@@ -229,7 +237,11 @@ void AccessMod_SendScan()
 {
 	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
 	if ( !pPlayer )
+	{
+		AccessModLog::Write(
+			"Szkenner: nincs jatekos, pillanatkep nem kuldheto." );
 		return;
+	}
 
 	Vector eye = pPlayer->EyePosition();
 	QAngle eyeAngles = pPlayer->EyeAngles();
@@ -299,15 +311,19 @@ void AccessMod_SendScan()
 		}
 		objects = kept;
 	}
-	// Felvehető/használható tárgy (pl. HEV ruha a laborban) soha ne
-	// essen ki a korlát miatt: a nem-akadály objektumokat megtartjuk,
-	// a teljes korlát 96.
+	// Emberek (civilek, rendőrök, Alyx, Barney, Kleiner) és
+	// felvehető/használható tárgyak soha ne essenek ki a korlát
+	// miatt: előbb őket tartjuk meg, a teljes korlát 96.
 	if ( objects.size() > 96 )
 	{
 		std::vector<AccessModScan::Object> kept;
 		for ( size_t i = 0; i < objects.size() && kept.size() < 96; ++i )
-			if ( AccessModScan::Categorize( objects[i] ) !=
-				AccessModScan::CAT_OBSTACLE )
+			if ( AccessModScan::IsPersonClass( objects[i].className ) )
+				kept.push_back( objects[i] );
+		for ( size_t i = 0; i < objects.size() && kept.size() < 96; ++i )
+			if ( !AccessModScan::IsPersonClass( objects[i].className ) &&
+				AccessModScan::Categorize( objects[i] ) !=
+					AccessModScan::CAT_OBSTACLE )
 				kept.push_back( objects[i] );
 		for ( size_t i = 0; i < objects.size() && kept.size() < 96; ++i )
 			if ( AccessModScan::Categorize( objects[i] ) ==
@@ -343,14 +359,25 @@ void AccessMod_SendScan()
 			WRITE_FLOAT( o.pos[2] );
 		}
 	MessageEnd();
-	AccessModLog::Write( "Szkenner pillanatkep kuldve: %d objektum",
-		(int)objects.size() );
+	{
+		int people = 0;
+		for ( size_t i = 0; i < objects.size(); ++i )
+			if ( AccessModScan::IsPersonClass( objects[i].className ) )
+				++people;
+		AccessModLog::Write(
+			"Szkenner pillanatkep kuldve: %d objektum, ebbol ember %d",
+			(int)objects.size(), people );
+	}
 }
 
-static void CC_ScanRequest() { AccessMod_SendScan(); }
+static void CC_ScanRequest()
+{
+	AccessModLog::Write( "Szerver parancs megkapva: accessmod_scan_request" );
+	AccessMod_SendScan();
+}
 static ConCommand accessmod_scan_request( "accessmod_scan_request",
 	CC_ScanRequest, "Szkenner pillanatkep kuldese a kliensnek",
-	FCVAR_GAMEDLL );
+	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 
 // .ain diagnosztika: a pálya AI node-graph fájlja létezik-e, milyen
 // verzió. A fájlt nem parszoljuk (verziófüggő, dokumentálatlan
@@ -888,6 +915,9 @@ static AccessModObstacle::Hit AccessMod_TraceObstacle(
 
 static void CC_ObstacleRequest( const CCommand &args )
 {
+	AccessModLog::Write( "Szerver parancs megkapva: "
+		"accessmod_obstacle_request mode=%s",
+		args.ArgC() > 1 ? args[1] : "0" );
 	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
 	if ( !pPlayer )
 		return;
@@ -929,10 +959,12 @@ static void CC_ObstacleRequest( const CCommand &args )
 static ConCommand accessmod_obstacle_request(
 	"accessmod_obstacle_request", CC_ObstacleRequest,
 	"Akadaly elotted: trace bemondas (0 lekerdezes, 1 auto, 2 utkozes)",
-	FCVAR_GAMEDLL );
+	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 
 static void CC_NavPath( const CCommand &args )
 {
+	AccessModLog::Write( "Szerver parancs megkapva: accessmod_nav_path "
+		"argc=%d", args.ArgC() );
 	if ( args.ArgC() < 4 )
 	{
 		Warning( "[AccessMod] Hasznalat: accessmod_nav_path x y z\n" );
@@ -967,22 +999,29 @@ static AccessModGoal::Query AccessMod_ParseGoalQuery(
 
 static void CC_NavMission( const CCommand &args )
 {
+	AccessModLog::Write( "Szerver parancs megkapva: "
+		"accessmod_nav_mission argc=%d class=%s nev=%s action=%s",
+		args.ArgC(), args.ArgC() > 1 ? args[1] : "-",
+		args.ArgC() > 2 ? args[2] : "-",
+		args.ArgC() > 3 ? args[3] : "-" );
 	AccessMod_SendMissionNav( AccessMod_ParseGoalQuery( args ), false );
 }
 
 static void CC_Diagnose( const CCommand &args )
 {
+	AccessModLog::Write( "Szerver parancs megkapva: "
+		"accessmod_diagnose_request argc=%d", args.ArgC() );
 	AccessMod_SendMissionNav( AccessMod_ParseGoalQuery( args ), true );
 }
 static ConCommand accessmod_diagnose_request( "accessmod_diagnose_request",
 	CC_Diagnose,
 	"Diagnosztika: kozeli entitasok es kuldetescel-feloldas bemondasa",
-	FCVAR_GAMEDLL );
+	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 
 static ConCommand accessmod_nav_mission( "accessmod_nav_mission",
 	CC_NavMission,
 	"Odavezetes a kuldetescelhoz (target_class target_name action step_id), AccessModNavPath uzenet",
-	FCVAR_GAMEDLL );
+	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );
 static ConCommand accessmod_nav_path( "accessmod_nav_path", CC_NavPath,
 	"Utvonaltervezes az odavezetes celjahoz (x y z), AccessModNavPath uzenet",
-	FCVAR_GAMEDLL );
+	FCVAR_GAMEDLL | FCVAR_CLIENTCMD_CAN_EXECUTE );

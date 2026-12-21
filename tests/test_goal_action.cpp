@@ -140,6 +140,37 @@ int main()
 			"puzzle", "-", "-", "Sikátor" );
 		assert( seq.scripted );
 	}
+
+	// Kiválasztott szkennerobjektum akciósora (0.9.4): embernél
+	// követés, tárgynál felvétel, ajtónál használat.
+	{
+		AccessModScan::Object alyx;
+		alyx.className = "npc_alyx"; alyx.health = 100;
+		AccessModAction::Sequence seq =
+			AccessModAction::SelectedSequence( alyx );
+		assert( seq.phases.size() == 2 );
+		assert( seq.phases[0].kind == AccessModAction::PHASE_NAV );
+		assert( seq.phases[0].targetClass == "npc_alyx" );
+		assert( Contains( seq.phases[0].announceHu, "követem" ) );
+		assert( Contains( seq.phases[1].announceHu, "Előtte vagy: Alyx" ) );
+
+		AccessModScan::Object kit;
+		kit.className = "item_healthkit";
+		seq = AccessModAction::SelectedSequence( kit );
+		assert( seq.phases[1].kind == AccessModAction::PHASE_USE );
+		assert( Contains( seq.phases[1].announceHu, "Felvétel" ) );
+
+		AccessModScan::Object door;
+		door.className = "prop_door_rotating";
+		seq = AccessModAction::SelectedSequence( door );
+		assert( seq.phases[1].kind == AccessModAction::PHASE_USE );
+
+		// Follow lépés általános sora követést mond.
+		seq = AccessModAction::Build( "ep1_kovesd_alyxot", "follow",
+			"npc_alyx", "-", "Kövesd Alyxot" );
+		assert( seq.phases.size() == 2 );
+		assert( Contains( seq.phases[1].announceHu, "Tovább követem" ) );
+	}
 	printf( "test_goal_action: OK\n" );
 	return 0;
 }

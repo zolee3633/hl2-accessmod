@@ -18,6 +18,7 @@
 //    tart, és a B újranyomása a következő rész-lépésre ugrik.
 #pragma once
 #include <string>
+#include "scanner.h"
 #include <vector>
 
 namespace AccessModAction
@@ -215,8 +216,9 @@ namespace AccessModAction
 			s.phases.push_back( Nav( cls,
 				"Akit követned kell, hozzá vezetlek.", name ) );
 			s.phases.push_back( Phase( PHASE_ANNOUNCE,
-				"Mellette vagy. Ha továbbindul, a G billentyűvel "
-				"követheted." ) );
+				"Mellette vagy. Tovább követem, ha továbbindul, és "
+				"bemondom, hol van. A G billentyűvel leállíthatod "
+				"a követést." ) );
 		}
 		else if ( action == "wait" )
 		{
@@ -236,6 +238,64 @@ namespace AccessModAction
 				"A következő szakasz felé vezetlek.", name ) );
 			s.phases.push_back( Phase( PHASE_USE,
 				"Ha ajtó van előtted, megpróbálom kinyitni.", 0.8 ) );
+		}
+		return s;
+	}
+
+	// Akciósor a szkennerben kiválasztott objektumhoz (Shift+V után
+	// B): embernél odavezetés és követés/megállás előtte, tárgynál
+	// odavezetés és felvétel/használat, ajtónál nyitás, ellenségnél
+	// megközelítés és harcsegítség-bemondás.
+	inline Sequence SelectedSequence( const AccessModScan::Object &o )
+	{
+		Sequence s;
+		s.scripted = false;
+		std::string name = AccessModScan::NameHu( o );
+		s.titleHu = name;
+		std::string cls = o.className.empty() ? "-" : o.className;
+		std::string ent = o.entityName.empty() ? "-" : o.entityName;
+		int cat = AccessModScan::Categorize( o );
+		if ( AccessModScan::IsPersonClass( o.className ) ||
+			cat == AccessModScan::CAT_ALLY )
+		{
+			s.phases.push_back( Nav( cls,
+				"Odavezetlek hozzá: " + name + ". Ha továbbindul, "
+				"követem, és bemondom, hol van.", ent ) );
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Előtte vagy: " + name + ". Tovább követem, ha "
+				"továbbindul. A G billentyűvel leállíthatod." ) );
+		}
+		else if ( cat == AccessModScan::CAT_PICKUP )
+		{
+			s.phases.push_back( Nav( cls,
+				"Odavezetlek a tárgyhoz: " + name + ".", ent ) );
+			s.phases.push_back( Phase( PHASE_USE,
+				"Felvétel: " + name + ".", 0.8 ) );
+		}
+		else if ( cat == AccessModScan::CAT_DOOR ||
+			cat == AccessModScan::CAT_USABLE )
+		{
+			s.phases.push_back( Nav( cls,
+				"Odavezetlek hozzá: " + name + ".", ent ) );
+			s.phases.push_back( Phase( PHASE_USE,
+				"Használat: " + name + ".", 0.8 ) );
+		}
+		else if ( cat == AccessModScan::CAT_ENEMY ||
+			cat == AccessModScan::CAT_HAZARD )
+		{
+			s.phases.push_back( Nav( cls,
+				"Megközelítem: " + name + ". Vigyázz, veszélyes.", ent ) );
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Közel vagy hozzá: " + name + ". A T billentyű "
+				"célpontot rögzít, a K billentyű a harcsegítség "
+				"fokozatát váltja." ) );
+		}
+		else
+		{
+			s.phases.push_back( Nav( cls,
+				"Odavezetlek hozzá: " + name + ".", ent ) );
+			s.phases.push_back( Phase( PHASE_USE,
+				"Használat vagy megfogás próbája: " + name + ".", 0.8 ) );
 		}
 		return s;
 	}

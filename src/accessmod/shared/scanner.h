@@ -46,7 +46,7 @@ namespace AccessModScan
 		case CAT_OBJECTIVE: return "küldetéscél";
 		case CAT_HAZARD: return "veszélyek";
 		case CAT_ENEMY: return "ellenségek";
-		case CAT_ALLY: return "társak";
+		case CAT_ALLY: return "emberek";
 		case CAT_DOOR: return "ajtók";
 		case CAT_USABLE: return "használható tárgyak";
 		case CAT_PICKUP: return "felvehető tárgyak";
@@ -165,6 +165,133 @@ namespace AccessModScan
 			return false; // falra szerelt töltő/ládak: használható
 		return StartsWithStr( c, "item_" ) || StartsWithStr( c, "weapon_" ) ||
 			StartsWithStr( c, "ammo_" );
+	}
+
+	// Ember-e az objektum (civil, rendőr, Alyx, Barney, Kleiner,
+	// Combine katona stb.)? A V áttekintésben az emberek kiemelt,
+	// elsőként bemondott csoportot kapnak, és a pillanatkép
+	// korlátja sem szoríthatja ki őket.
+	inline bool IsPersonClass( const std::string &c )
+	{
+		return c == "npc_citizen" || c == "npc_alyx" ||
+			c == "npc_barney" || c == "npc_kleiner" ||
+			c == "npc_eli" || c == "npc_mossman" ||
+			c == "npc_breen" || c == "npc_gman" ||
+			c == "npc_monk" || c == "npc_odessa" ||
+			c == "npc_magnusson" || c == "npc_fisherman" ||
+			c == "npc_metropolice" || c == "npc_combine_s" ||
+			c == "npc_combine_elite" || c == "npc_stalker";
+	}
+
+	// Kliensoldali hálózati osztálynév (pl. CNPC_Alyx) és modellnév
+	// leképezése a szerveroldali osztálynévre (npc_alyx), hogy a
+	// kliens entitáslistából gyűjtött szkenner-pillanatkép ugyanazt
+	// a szótárat használhassa, mint a szerveroldali. A modellnév
+	// tartalék: az emberek modellje (alyx.mdl, barney.mdl,
+	// kleiner.mdl, citizen, police, combine_soldier) akkor is
+	// azonosít, ha a hálózati név ismeretlen.
+	inline std::string NormalizeClientClassName(
+		const std::string &networkName, const std::string &modelName )
+	{
+		std::string model;
+		for ( size_t i = 0; i < modelName.size(); ++i )
+		{
+			char ch = modelName[i];
+			model += ( ch >= 'A' && ch <= 'Z' ) ? (char)( ch - 'A' + 'a' ) : ch;
+		}
+		if ( ContainsStr( model, "alyx" ) ) return "npc_alyx";
+		if ( ContainsStr( model, "barney" ) ) return "npc_barney";
+		if ( ContainsStr( model, "kleiner" ) ) return "npc_kleiner";
+		if ( ContainsStr( model, "eli" ) && ContainsStr( model, "humans" ) )
+			return "npc_eli";
+		if ( ContainsStr( model, "mossman" ) ) return "npc_mossman";
+		if ( ContainsStr( model, "breen" ) ) return "npc_breen";
+		if ( ContainsStr( model, "gman" ) ) return "npc_gman";
+		if ( ContainsStr( model, "monk" ) || ContainsStr( model, "grigori" ) )
+			return "npc_monk";
+		if ( ContainsStr( model, "police" ) || ContainsStr( model, "metrocop" ) )
+			return "npc_metropolice";
+		if ( ContainsStr( model, "combine_soldier" ) ||
+			ContainsStr( model, "combine_super_soldier" ) )
+			return "npc_combine_s";
+		if ( ContainsStr( model, "citizen" ) || ContainsStr( model, "refugee" ) )
+			return "npc_citizen";
+		if ( ContainsStr( model, "zombie" ) ) return "npc_zombie";
+		if ( ContainsStr( model, "headcrab" ) ) return "npc_headcrab";
+		if ( ContainsStr( model, "hev" ) || ContainsStr( model, "suit" ) )
+			return "item_suit";
+		struct Map { const char *net; const char *cls; };
+		static const Map kMap[] = {
+			{ "CNPC_Alyx", "npc_alyx" }, { "CNPC_Barney", "npc_barney" },
+			{ "CNPC_Kleiner", "npc_kleiner" }, { "CNPC_Eli", "npc_eli" },
+			{ "CNPC_Mossman", "npc_mossman" }, { "CNPC_Breen", "npc_breen" },
+			{ "CNPC_GMan", "npc_gman" }, { "CNPC_Monk", "npc_monk" },
+			{ "CNPC_Citizen", "npc_citizen" },
+			{ "CNPC_Metropolice", "npc_metropolice" },
+			{ "CNPC_CombineS", "npc_combine_s" },
+			{ "CNPC_Zombie", "npc_zombie" },
+			{ "CNPC_Headcrab", "npc_headcrab" },
+			{ "CNPC_FastZombie", "npc_fastzombie" },
+			{ "CNPC_PoisonZombie", "npc_poisonzombie" },
+			{ "CNPC_Antlion", "npc_antlion" },
+			{ "CNPC_AntlionGuard", "npc_antlionguard" },
+			{ "CNPC_Manhack", "npc_manhack" },
+			{ "CNPC_RollerMine", "npc_rollermine" },
+			{ "CNPC_TurretFloor", "npc_turret_floor" },
+			{ "CNPC_TurretCeiling", "npc_turret_ceiling" },
+			{ "CNPC_TurretGround", "npc_turret_ground" },
+			{ "CNPC_Vortigaunt", "npc_vortigaunt" },
+			{ "CNPC_Dog", "npc_dog" }, { "CNPC_Stalker", "npc_stalker" },
+			{ "CNPC_Crow", "npc_crow" }, { "CNPC_Pigeon", "npc_pigeon" },
+			{ "CNPC_Seagull", "npc_seagull" },
+			{ "CPhysicsProp", "prop_physics" },
+			{ "CPhysicsPropMultiplayer", "prop_physics_multiplayer" },
+			{ "CDynamicProp", "prop_dynamic" },
+			{ "CPropDoorRotating", "prop_door_rotating" },
+			{ "CBaseDoor", "func_door" },
+			{ "CItem_HealthKit", "item_healthkit" },
+			{ "CItem_HealthVial", "item_healthvial" },
+			{ "CItem_Battery", "item_battery" },
+			{ "CItem_Suit", "item_suit" },
+			{ "CItem_AmmoCrate", "item_ammo_crate" },
+			{ "CHealthCharger", "item_healthcharger" },
+			{ "CSuitCharger", "item_suitcharger" },
+			{ "CWeaponCrowbar", "weapon_crowbar" },
+			{ "CWeaponPhysCannon", "weapon_physcannon" },
+			{ "CWeaponPistol", "weapon_pistol" },
+			{ "CWeapon357", "weapon_357" },
+			{ "CWeaponSMG1", "weapon_smg1" },
+			{ "CWeaponAR2", "weapon_ar2" },
+			{ "CWeaponShotgun", "weapon_shotgun" },
+			{ "CWeaponCrossbow", "weapon_crossbow" },
+			{ "CWeaponFrag", "weapon_frag" },
+			{ "CWeaponRPG", "weapon_rpg" },
+			{ "CWeaponBugBait", "weapon_bugbait" },
+			{ "CWeaponStunStick", "weapon_stunstick" },
+			{ "CWeaponAlyxGun", "weapon_alyxgun" },
+			{ "CPropVehicleJeep", "prop_vehicle_jeep" },
+			{ "CPropAirboat", "prop_vehicle_airboat" },
+		};
+		for ( size_t i = 0; i < sizeof( kMap ) / sizeof( kMap[0] ); ++i )
+			if ( networkName == kMap[i].net )
+				return kMap[i].cls;
+		// Általános tartalék: CNPC_X -> npc_x, CItem_X -> item_x,
+		// CWeaponX -> weapon_x (kisbetűsítve).
+		std::string lower;
+		for ( size_t i = 0; i < networkName.size(); ++i )
+		{
+			char ch = networkName[i];
+			lower += ( ch >= 'A' && ch <= 'Z' ) ? (char)( ch - 'A' + 'a' ) : ch;
+		}
+		if ( StartsWithStr( lower, "cnpc_" ) )
+			return "npc_" + lower.substr( 5 );
+		if ( StartsWithStr( lower, "citem_" ) )
+			return "item_" + lower.substr( 6 );
+		if ( StartsWithStr( lower, "cweapon" ) && lower.size() > 7 )
+			return "weapon_" + lower.substr( 7 );
+		if ( StartsWithStr( lower, "cammo" ) && lower.size() > 5 )
+			return "ammo_" + lower.substr( 5 );
+		return lower;
 	}
 
 	// Kategorizálás. A küldetéscél mindent felülír (Alyx is célként
@@ -488,9 +615,12 @@ namespace AccessModScan
 		// támadó esetén az) objektum, darabszámmal. Ismétlésvédelem:
 		// ugyanaz az áttekintés rövid időn belül nem mondódik be újra,
 		// kivéve ha force igaz (a felhasználó kifejezetten kérte).
-		std::string OverviewHu( double now, bool force )
+		std::string OverviewHu( double now, bool force,
+			const std::string &emptyReasonHu = "" )
 		{
 			std::string text = BuildOverview();
+			if ( m_ordered.empty() && !emptyReasonHu.empty() )
+				text += " " + emptyReasonHu;
 			if ( !force && text == m_lastOverview &&
 				now - m_lastOverviewTime < 3.0 )
 				return "";
@@ -526,7 +656,9 @@ namespace AccessModScan
 			const Object &o = m_ordered[(size_t)idx];
 			m_currentId = o.id;
 			char buf[768];
-			snprintf( buf, sizeof( buf ), "%s. (%d/%d, %s)",
+			snprintf( buf, sizeof( buf ),
+				"%s. (%d/%d, %s) Kiválasztva: G odavezet hozzá, "
+				"B akciót hajt végre rajta.",
 				DescribeHu( o, m_withClock ).c_str(), idx + 1,
 				(int)m_ordered.size(),
 				CategoryNameHu( Categorize( o ) ) );
@@ -554,22 +686,69 @@ namespace AccessModScan
 		{
 			// Áttekintés mindig az összes kategóriából, szűrőtől
 			// függetlenül: ez a "mi van körülöttem" gyors válasz.
+			// Sorrend: küldetéscél, EMBEREK (kiemelt: civilek,
+			// rendőrök, Alyx, Barney, Kleiner névvel, iránnyal,
+			// távolsággal, legfeljebb négyen), ellenségek, veszélyek,
+			// ajtók, használható, felvehető, akadályok.
 			std::vector<Object> all = Sorted( m_snapshot, FILTER_ALL,
 				m_maxDistance );
 			if ( all.empty() )
 				return "Környezet: a közelben nincs bemondható objektum.";
 			std::string out = "Környezet:";
-			for ( int cat = CAT_OBJECTIVE; cat < CAT_UNKNOWN; ++cat )
+			// Küldetéscél elöl, ha van.
+			for ( size_t i = 0; i < all.size(); ++i )
 			{
+				if ( Categorize( all[i] ) != CAT_OBJECTIVE )
+					continue;
+				out += " Küldetéscél: " + DescribeHu( all[i], m_withClock ) + ".";
+				break;
+			}
+			// Emberek: társak és emberi ellenségek (rendőr, katona)
+			// együtt, távolság szerint, névvel.
+			{
+				std::vector<const Object *> people;
+				for ( size_t i = 0; i < all.size(); ++i )
+					if ( IsPersonClass( all[i].className ) ||
+						Categorize( all[i] ) == CAT_ALLY )
+						people.push_back( &all[i] );
+				std::sort( people.begin(), people.end(),
+						[]( const Object *a, const Object *b ) {
+							return a->distanceMeters < b->distanceMeters;
+						} );
+				if ( !people.empty() )
+				{
+					char buf[256];
+					snprintf( buf, sizeof( buf ), " Emberek: %d.",
+						(int)people.size() );
+					out += buf;
+					for ( size_t i = 0; i < people.size() && i < 4; ++i )
+						out += " " + DescribeHu( *people[i], m_withClock ) + ".";
+					if ( people.size() > 4 )
+					{
+						snprintf( buf, sizeof( buf ),
+							" És még %d ember a közelben.",
+							(int)people.size() - 4 );
+						out += buf;
+					}
+				}
+			}
+			static const int kOrder[] = { CAT_ENEMY, CAT_HAZARD, CAT_DOOR,
+				CAT_USABLE, CAT_PICKUP, CAT_OBSTACLE };
+			for ( size_t k = 0; k < sizeof( kOrder ) / sizeof( kOrder[0] ); ++k )
+			{
+				int cat = kOrder[k];
 				const Object *best = NULL;
 				int count = 0;
 				for ( size_t i = 0; i < all.size(); ++i )
 				{
 					if ( Categorize( all[i] ) != cat )
 						continue;
+					// Emberek már szerepeltek a kiemelt csoportban.
+					if ( cat == CAT_ENEMY && IsPersonClass( all[i].className ) )
+						continue;
 					++count;
 					if ( !best )
-						best = &all[i]; // rendezett lista: első a legjobb
+						best = &all[i];
 				}
 				if ( !best )
 					continue;

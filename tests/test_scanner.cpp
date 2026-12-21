@@ -141,7 +141,7 @@ int main()
 		std::string overview = scanner.OverviewHu( 100.0, true );
 		assert( Contains( overview, "Környezet:" ) );
 		assert( Contains( overview, "ellenségek: 2, legközelebbi: zombi, 8 méter" ) );
-		assert( Contains( overview, "társak: Alyx, 6 méter" ) );
+		assert( Contains( overview, "Emberek: 1. Alyx, 6 méter" ) );
 		assert( Contains( overview, "ajtók: ajtó, 4 méter" ) );
 		assert( Contains( overview, "felvehető tárgyak: elsősegélycsomag" ) );
 		// Ismétlésvédelem: ugyanaz rövid időn belül nem szól újra,
@@ -176,6 +176,9 @@ int main()
 		Scanner scanner;
 		scanner.Update( std::vector<Object>() );
 		assert( Contains( scanner.OverviewHu( 0.0, true ), "nincs bemondható objektum" ) );
+		// Üres áttekintés oka is bemondható (0.9.4).
+		assert( Contains( scanner.OverviewHu( 1.0, true,
+			"Nyers entitás a kliensen: 0." ), "Nyers entitás" ) );
 		assert( Contains( scanner.Cycle( 1 ), "nincs bemondható objektum" ) );
 	}
 
@@ -232,6 +235,48 @@ int main()
 			assert( IsInteresting( o ) );
 			assert( !NameHu( o ).empty() );
 		}
+	}
+
+	// Emberek kiemelt csoportja és kliensoldali osztálynév-leképezés
+	// (0.9.4): civilek, rendőr, Alyx, Barney, Kleiner névvel elöl.
+	{
+		assert( IsPersonClass( "npc_citizen" ) );
+		assert( IsPersonClass( "npc_metropolice" ) );
+		assert( IsPersonClass( "npc_alyx" ) );
+		assert( IsPersonClass( "npc_barney" ) );
+		assert( IsPersonClass( "npc_kleiner" ) );
+		assert( !IsPersonClass( "npc_zombie" ) );
+		assert( NormalizeClientClassName( "CNPC_Alyx", "" ) == "npc_alyx" );
+		assert( NormalizeClientClassName( "CBaseFlex", "models/alyx.mdl" ) == "npc_alyx" );
+		assert( NormalizeClientClassName( "CBaseFlex", "models/barney.mdl" ) == "npc_barney" );
+		assert( NormalizeClientClassName( "CBaseFlex", "models/kleiner.mdl" ) == "npc_kleiner" );
+		assert( NormalizeClientClassName( "CNPC_Metropolice", "" ) == "npc_metropolice" );
+		assert( NormalizeClientClassName( "CNPC_Citizen", "" ) == "npc_citizen" );
+		assert( NormalizeClientClassName( "CPhysicsProp", "models/props_c17/oildrum001.mdl" ) == "prop_physics" );
+		assert( NormalizeClientClassName( "CPropDoorRotating", "" ) == "prop_door_rotating" );
+		assert( NormalizeClientClassName( "CItem_HealthKit", "" ) == "item_healthkit" );
+		assert( NormalizeClientClassName( "CNPC_CombineS", "" ) == "npc_combine_s" );
+		Scanner scanner;
+		scanner.Configure( 40.0f, true );
+		std::vector<Object> snap;
+		snap.push_back( Make( 1, "npc_citizen", 3, 0 ) );
+		snap.push_back( Make( 2, "npc_metropolice", 5, 30 ) );
+		snap.push_back( Make( 3, "npc_alyx", 7, -30 ) );
+		snap.push_back( Make( 4, "npc_barney", 9, 60 ) );
+		snap.push_back( Make( 5, "npc_kleiner", 11, -60 ) );
+		snap.push_back( Make( 6, "prop_physics", 2, 0, 0 ) );
+		scanner.Update( snap );
+		std::string overview = scanner.OverviewHu( 0.0, true );
+		assert( Contains( overview, "Emberek: 5." ) );
+		assert( Contains( overview, "civil, 3 méter" ) );
+		assert( Contains( overview, "Combine rendőr, 5 méter" ) );
+		assert( Contains( overview, "Alyx, 7 méter" ) );
+		assert( Contains( overview, "Barney, 9 méter" ) );
+		assert( Contains( overview, "És még 1 ember" ) );
+		// Emberek az akadályok előtt szerepelnek.
+		assert( overview.find( "Emberek" ) < overview.find( "akadályok" ) );
+		// Kiválasztás bemondása G/B útmutatással.
+		assert( Contains( scanner.Cycle( 1 ), "G odavezet hozzá" ) );
 	}
 	printf( "test_scanner: OK\n" );
 	return 0;
