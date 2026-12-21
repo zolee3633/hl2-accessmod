@@ -1331,6 +1331,13 @@ static const char *s_menuKeyCommands[MENU_KEY_COUNT] =
 static int s_lastMenuPressedTick[MENU_KEY_COUNT] = { 0, 0, 0, 0 };
 static bool s_menuKeysSynced = false;
 
+// Induláskori automatikus menünyitás: a főmenüben az F2 bind nem jut
+// el a klienshez, ezért a bemondott menü a betöltési üzenet után,
+// rövid késleltetéssel magától megnyílik és bemondódik. Így az új
+// játék választásához nem kell F2-t nyomni; F3/F4/F5 pollinggal megy.
+static bool s_autoOpenPending = false;
+static float s_autoOpenDelay = 0.0f;
+
 // A kiosztásban szereplő billentyűnév ButtonCode-ra fordítása. A
 // SHIFT/CTRL/ALT gyűjtőnevek mindkét oldali billentyűt jelentik.
 static int ResolveMenuKeyCodes( int menuAction, ButtonCode_t codes[2] )
@@ -1393,6 +1400,7 @@ static void ExecuteMenuKeyAction( int menuAction )
 	switch ( menuAction )
 	{
 	case MENU_KEY_OPEN:
+		s_autoOpenPending = false;
 		s_menu.Open();
 		AnnounceMenu();
 		AccessModLog::Write( "Menu megnyitva (bemondott menu)." );
@@ -1536,7 +1544,7 @@ static void UpdateMenuKeys()
 	}
 }
 
-static void CC_Keys() { s_menu.SetKeyLayout( &s_keys ); s_menu.OpenKeys(); AnnounceMenu(); }
+static void CC_Keys() { s_autoOpenPending = false; s_menu.SetKeyLayout( &s_keys ); s_menu.OpenKeys(); AnnounceMenu(); }
 static ConCommand accessmod_keys( "accessmod_keys", CC_Keys,
 	"Bemondott billentyűbeállítás megnyitása" );
 
@@ -1583,19 +1591,49 @@ static void CC_KeysImport( const CCommand &args )
 static ConCommand accessmod_keys_import( "accessmod_keys_import", CC_KeysImport,
 	"Billentyűkiosztás importálása cfg fájlból (cfg mappa)" );
 
+// Automatikus menünyitás induláskor (lásd s_autoOpenPending). A
+// késleltetés a betöltési bemondás után jár le; ha a felhasználó
+// addig kézzel megnyitotta a menüt, nem nyitjuk újra.
+static void UpdateAutoOpenMenu( float frametime )
+{
+	if ( !s_autoOpenPending || !s_initialized )
+		return;
+	if ( s_menu.IsOpen() )
+	{
+		s_autoOpenPending = false;
+		return;
+	}
+	s_autoOpenDelay -= frametime;
+	if ( s_autoOpenDelay > 0.0f )
+		return;
+	s_autoOpenPending = false;
+	s_menu.Open();
+	AccessModLog::Write( "Menu automatikusan megnyitva indulas utan." );
+	std::string nextKey = AccessModKeys::KeyNameHu(
+		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_next" ) ) );
+	std::string selectKey = AccessModKeys::KeyNameHu(
+		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_select" ) ) );
+	std::string backKey = AccessModKeys::KeyNameHu(
+		s_keys.KeyFor( AccessModKeys::FindAction( "accessmod_menu_back" ) ) );
+	std::string text = s_menu.AnnounceText() + ". Léptetés: " + nextKey +
+		" billentyű, kiválasztás: " + selectKey + ", vissza: " + backKey +
+		". Új játékhoz lépj a Játékválasztás pontra, és válaszd ki.";
+	AccessModSpeech::Speak( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+}
+
 // --- Képkockánkénti frissítés ----------------------------------------------
 class CAccessModClientSystem : public CAutoGameSystemPerFrame
 {
 public:
 	virtual void Update( float frametime )
 	{
-		(void)frametime;
 		AccessModSpeech::Update();
 		AccessModMission::Update();
 		UpdateHealthWarnings();
 		UpdateTargeting();
 		UpdateNavigation();
 		UpdateMenuKeys();
+		UpdateAutoOpenMenu( frametime );
 		UpdateKeyCapture();
 	}
 };
@@ -1627,13 +1665,18 @@ void AccessMod_ClientInit()
 			text += " Képernyőolvasó észlelve: " + reader + ".";
 		else
 			text += " Képernyőolvasó nem észlelhető, tartalék hangot használok.";
-		text += " A bemondott menühöz nyomd meg az F2 billentyűt: játékválasztás, fejezetválasztás és folytatás egy helyen. A feladat bemondásához használd az F7 billentyűt.";
+		text += " A bemondott menü néhány másodperc múlva automatikusan megnyílik.";
 		SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_STATUS, false );
 	}
 	else
 	{
 		Warning( "[AccessMod] A beszéd nem elérhető, részletek az accessmod_client.log fájlban.\n" );
 	}
+
+	// A bemondott menü automatikus megnyitása a betöltési üzenet után,
+	// hogy a főmenüben F2 nélkül is lehessen új játékot választani.
+	s_autoOpenPending = true;
+	s_autoOpenDelay = 3.5f;
 
 	engine->ClientCmd( "exec accessmod.cfg" );
 	// Csendes frissítésellenőrzés: csak új verzió esetén szól, és
