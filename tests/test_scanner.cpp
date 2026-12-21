@@ -45,7 +45,7 @@ int main()
 	{
 		Object barrel = Make( 1, "prop_physics", 5, 0, 0 );
 		barrel.modelName = "models/props_c17/oildrum001_explosive.mdl";
-		assert( NameHu( barrel ) == "robbanó hordó" );
+		assert( NameHu( barrel ) .find( "robbanó hordó" ) != std::string::npos );
 		assert( Categorize( barrel ) == CAT_HAZARD );
 	}
 	assert( Contains( NameHu( Make( 1, "func_xyz_abc", 5, 0, 0 ) ),
@@ -199,6 +199,17 @@ int main()
 		}
 	}
 
+		{
+		Object barrel;
+		barrel.className = "prop_physics";
+		barrel.modelName = "models/props_c17/oildrum001.mdl";
+		assert( IsMovableProp( barrel.className ) );
+		assert( IsInteresting( barrel ) );
+		assert( NameHu( barrel ).find( "mozgatható" ) != std::string::npos );
+		Object gun;
+		gun.className = "weapon_physcannon";
+		assert( NameHu( gun ) == "gravitációs fegyver" );
+	}
 	printf( "test_scanner: OK\n" );
 	return 0;
 }

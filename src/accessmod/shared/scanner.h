@@ -138,6 +138,14 @@ namespace AccessModScan
 			StartsWithStr( c, "prop_thumper" ) || c == "item_ammo_crate";
 	}
 
+	// Gravitacios fegyverrel mozgathato targyak (hordo, lada, deszka).
+	inline bool IsMovableProp( const std::string &c )
+	{
+		return c == "prop_physics" || c == "prop_physics_multiplayer" ||
+			c == "prop_physics_respawnable" ||
+			StartsWithStr( c, "prop_physics_" );
+	}
+
 	inline bool IsPickupClass( const std::string &c )
 	{
 		if ( c == "item_healthcharger" || c == "item_suitcharger" ||
@@ -184,7 +192,7 @@ namespace AccessModScan
 		if ( StartsWithStr( c, "npc_" ) )
 			return o.health > 0; // halott NPC nem érdekes
 		if ( IsHazard( o ) || IsDoorClass( c ) || IsUsableClass( c ) ||
-			IsPickupClass( c ) )
+			IsPickupClass( c ) || IsMovableProp( c ) )
 			return true;
 		return o.missionObjective;
 	}
@@ -220,7 +228,7 @@ namespace AccessModScan
 			ContainsStr( o.modelName, "oildrum" ) ||
 			ContainsStr( o.modelName, "barrel" ) ||
 			c == "prop_physics_explosive" ) )
-			return "robbanó hordó";
+			return "robbanó hordó (mozgatható, gravitációs fegyverrel)";
 		if ( c == "env_fire" ) return "tűz";
 		if ( c == "prop_door_rotating" || c == "func_door_rotating" )
 			return "ajtó";
@@ -259,6 +267,16 @@ namespace AccessModScan
 		if ( c == "weapon_stunstick" ) return "sokkolóbot";
 		if ( c == "weapon_alyxgun" ) return "Alyx pisztolya";
 		if ( StartsWithStr( c, "weapon_" ) ) return "fegyver";
+		if ( IsMovableProp( c ) )
+		{
+			if ( ContainsStr( o.modelName, "barrel" ) ||
+				ContainsStr( o.modelName, "oildrum" ) )
+				return "mozgatható hordó (gravitációs fegyverrel)";
+			if ( ContainsStr( o.modelName, "crate" ) ||
+				ContainsStr( o.modelName, "box" ) )
+				return "mozgatható láda (gravitációs fegyverrel)";
+			return "mozgatható tárgy (gravitációs fegyverrel)";
+		}
 		if ( StartsWithStr( c, "item_" ) ) return "felvehető tárgy";
 		if ( StartsWithStr( c, "prop_" ) ) return "tárgy";
 		// Tartalék: értelmes, azonosítható név az osztályból, hogy a
