@@ -95,6 +95,22 @@ static void SpeakIfEnabled( const std::string &text, int prio = AccessModSpeechQ
 		AccessModSpeech::Speak( text, prio, interrupt );
 }
 
+// Kliensparancs végrehajtása korlátozás nélkül. Az IVEngineClient::
+// ClientCmd csak FCVAR_CLIENTCMD_CAN_EXECUTE jelölésű parancsokat
+// enged végrehajtani; a map, load, quit, bind, unbind és exec nem
+// ilyen, ezért azok ClientCmd-vel csendben elmaradtak (pl. az „Új
+// játék" kiválasztása nem indította el a pályát). A
+// ClientCmd_Unrestricted a parancspufferbe teszi a parancsot, mint a
+// konzolba gépelt szöveg, FCVAR-ellenőrzés nélkül.
+static void ExecClientCmd( const char *cmd, bool log = false )
+{
+	if ( !engine || !cmd || !cmd[0] )
+		return;
+	if ( log )
+		AccessModLog::Write( "Kliensparancs vegrehajtasa: %s", cmd );
+	engine->ClientCmd_Unrestricted( cmd );
+}
+
 // --- Célpont-rögzítés és célzássegítés -------------------------------------
 // T: célpont rögzítése / következő célpont, Shift+T: előző, U: elengedés,
 // K: harcsegítség fokozatának váltása. A jelölteket a szerver küldi
@@ -114,14 +130,14 @@ static void StopAutoFire()
 	{
 		s_autoFireHeld = false;
 		if ( engine )
-			engine->ClientCmd( "-attack" );
+			ExecClientCmd( "-attack" );
 	}
 }
 
 static void RequestTargetScan()
 {
 	if ( engine )
-		engine->ClientCmd( "accessmod_target_scan" );
+		ExecClientCmd( "accessmod_target_scan" );
 }
 
 // Pillanatkép érkezett a szervertől: események bemondása, függőben lévő
@@ -273,7 +289,7 @@ static void UpdateTargeting()
 	if ( decision.fire && !s_autoFireHeld )
 	{
 		s_autoFireHeld = true;
-		engine->ClientCmd( "+attack" );
+		ExecClientCmd( "+attack" );
 	}
 	else if ( !decision.fire )
 	{
@@ -627,7 +643,7 @@ static void SetHeldCommand( bool want, bool &held, const char *onCmd,
 	if ( want == held || !engine )
 		return;
 	held = want;
-	engine->ClientCmd( want ? onCmd : offCmd );
+	ExecClientCmd( want ? onCmd : offCmd );
 }
 
 static void StopNavMovement()
@@ -643,7 +659,7 @@ static void RequestScan( int pendingAction )
 {
 	s_pendingScanAction = pendingAction;
 	if ( engine )
-		engine->ClientCmd( "accessmod_scan_request" );
+		ExecClientCmd( "accessmod_scan_request" );
 }
 
 static void StartNavTo( const AccessModNav::Vec3 &goalPos,
@@ -657,7 +673,7 @@ static void StartNavTo( const AccessModNav::Vec3 &goalPos,
 	snprintf( cmd, sizeof( cmd ), "accessmod_nav_path %.1f %.1f %.1f",
 		goalPos.x, goalPos.y, goalPos.z );
 	if ( engine )
-		engine->ClientCmd( cmd );
+		ExecClientCmd( cmd );
 	AccessModLog::Write( "Odavezetes inditas: cel=%s pozicio=%.0f %.0f %.0f",
 		goalNameHu.c_str(), goalPos.x, goalPos.y, goalPos.z );
 }
@@ -869,7 +885,7 @@ static void UpdateNavigation()
 		char cmd[256];
 		snprintf( cmd, sizeof( cmd ), "accessmod_nav_path %.1f %.1f %.1f",
 			goal.x, goal.y, goal.z );
-		engine->ClientCmd( cmd );
+		ExecClientCmd( cmd );
 	}
 	if ( !s_nav.IsActive() )
 		StopNavMovement();
@@ -1034,7 +1050,7 @@ static void ApplyKeyLayout()
 		if ( !stillUsed )
 		{
 			snprintf( cmd, sizeof( cmd ), "unbind \"%s\"", s_appliedKeys[i].c_str() );
-			engine->ClientCmd( cmd );
+			ExecClientCmd( cmd, true );
 		}
 	}
 	for ( int i = 0; i < n; ++i )
@@ -1044,7 +1060,7 @@ static void ApplyKeyLayout()
 			continue;
 		snprintf( cmd, sizeof( cmd ), "bind \"%s\" \"%s\"",
 			key.c_str(), defs[i].command );
-		engine->ClientCmd( cmd );
+		ExecClientCmd( cmd, true );
 	}
 	s_appliedKeys = current;
 }
@@ -1207,17 +1223,27 @@ static void ExecuteMenuAction( const AccessModMenu::Action &a )
 	case ACTION_CONTINUE:
 		SpeakIfEnabled( "Folytatás: a legutóbbi gyorsmentés betöltése.",
 			AccessModSpeechQueue::PRIO_RESPONSE, true );
-		engine->ClientCmd( "load quick" );
+		ExecClientCmd( "load quick", true );
 		break;
 	case ACTION_NEW_GAME:
 	case ACTION_CHAPTER:
+	{
 		snprintf( cmd, sizeof( cmd ), "map %s", a.map.c_str() );
 		AccessModLog::Write( "Menu: palya inditasa: %s (kampany: %s)",
 			a.map.c_str(), AccessModCampaign::Folder( a.campaign ) );
-		engine->ClientCmd( cmd );
+		std::string text = a.type == ACTION_NEW_GAME
+			? std::string( "Új játék indítása: " ) +
+				AccessModCampaign::NameHu( a.campaign ) + ". Betöltés folyamatban."
+			: std::string( "Fejezet indítása: " ) +
+				AccessModCampaign::NameHu( a.campaign ) + ". Betöltés folyamatban.";
+		SpeakIfEnabled( text, AccessModSpeechQueue::PRIO_RESPONSE, true );
+		ExecClientCmd( cmd, true );
 		break;
+	}
 	case ACTION_QUIT:
-		engine->ClientCmd( "quit" );
+		SpeakIfEnabled( "Kilépés a játékból.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		ExecClientCmd( "quit", true );
 		break;
 	case ACTION_SETTING:
 		if ( a.setting == "speech" )
@@ -1525,8 +1551,8 @@ static void SyncNavKeyTicks()
 {
 	if ( !g_pInputSystem )
 		return;
-	s_lastNavPressedTick[0] = g_pInputSystem->GetButtonPressedTick( KEY_UPARROW );
-	s_lastNavPressedTick[1] = g_pInputSystem->GetButtonPressedTick( KEY_DOWNARROW );
+	s_lastNavPressedTick[0] = g_pInputSystem->GetButtonPressedTick( KEY_UP );
+	s_lastNavPressedTick[1] = g_pInputSystem->GetButtonPressedTick( KEY_DOWN );
 	s_lastNavPressedTick[2] = g_pInputSystem->GetButtonPressedTick( KEY_ENTER );
 	s_lastNavPressedTick[3] = g_pInputSystem->GetButtonPressedTick( KEY_ESCAPE );
 }
@@ -1544,7 +1570,7 @@ static void UpdateNavKeys()
 		return;
 	}
 	static const ButtonCode_t codes[4] =
-		{ KEY_UPARROW, KEY_DOWNARROW, KEY_ENTER, KEY_ESCAPE };
+		{ KEY_UP, KEY_DOWN, KEY_ENTER, KEY_ESCAPE };
 	static const char *names[4] = { "fel nyil", "le nyil", "Enter", "Escape" };
 	for ( int i = 0; i < 4; ++i )
 	{
@@ -1780,7 +1806,7 @@ void AccessMod_ClientInit()
 	s_autoOpenDelay = 3.5f;
 	s_autoOpenWaited = 0.0f;
 
-	engine->ClientCmd( "exec accessmod.cfg" );
+	ExecClientCmd( "exec accessmod.cfg", true );
 	// Csendes frissítésellenőrzés: csak új verzió esetén szól, és
 	// akkor is csak értesít; telepíteni a felhasználó dönt.
 	CheckForUpdate( false );
