@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Verziószám (pl. 0.9.9)"
+        description: "Verziószám (pl. 0.10.0)"
         required: false
-        default: "0.9.9"
+        default: "0.10.0"
   push:
     paths:
       - "src/**"
@@ -73,7 +73,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ github.event.inputs.version }}"
-          if (-not $version) { $version = "0.9.9" }
+          if (-not $version) { $version = "0.10.0" }
           ./ci/build-windows.ps1 -Version $version
 
       - name: Eredmények feltöltése
@@ -92,7 +92,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = "${{ github.event.inputs.version }}"
-          if (-not $version) { $version = "0.9.9" }
+          if (-not $version) { $version = "0.10.0" }
           $tag = "v$version"
           $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".zip", ".exe" } | ForEach-Object { $_.FullName }
           gh release view $tag *> $null

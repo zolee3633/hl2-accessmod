@@ -78,7 +78,8 @@
 		"hint1"		"A cél: belépni a teleportba."
 		"hint2"		"Amikor a platform korlátai felemelkednek, sétálj be a teleport közepére, és várj."
 		"hint3"		"Menj be a platformra, állj nyugodtan, és hallgasd végig a jelenetet. A teleport félresikerül: egy járdán találod magad a laboron kívül. Onnan leugorva folytatódik az út."
-		"action"		"wait"
+		"action"		"goto"
+		"target_class"		"npc_kleiner"
 		"combat"		"0"
 	}
 

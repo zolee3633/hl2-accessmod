@@ -249,6 +249,84 @@ int main()
 		assert( seq.scripted && seq.phases[0].hasTargetPos );
 		assert( seq.phases[0].targetPos[0] == -3994.0f );
 	}
+	// Kihallgatószoba: nem egyenesen Barneyra, hanem ellenőrzés
+	// -> várakozás a rendőrre -> Barney. Sikertelen odavezetés
+	// jelölődik, automission nem lép tovább sikerként.
+	{
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			"trainstation01_kihallgatas", "follow", "npc_barney", "-",
+			"A kihallgatószoba" );
+		assert( seq.scripted && seq.phases.size() == 4 );
+		assert( seq.phases[0].hasTargetPos );
+		assert( seq.phases[1].kind == AccessModAction::PHASE_WAIT );
+		assert( seq.phases[2].targetClass == "npc_barney" );
+		AccessModAction::Runner runner;
+		runner.Start( seq, 0.0 );
+		assert( !runner.Failed() );
+		// 0.10.0: első hiba = újrapróbálás ugyanarra a fázisra,
+		// még nem sikertelen; második hiba = sikertelen sor.
+		std::string retry = runner.NavFailed( 5.0 );
+		assert( Contains( retry, "újrapróbálom" ) );
+		assert( !runner.Failed() );
+		assert( runner.Index() == 0 );
+		assert( runner.WaitingNav() );
+		runner.NavFailed( 10.0 );
+		assert( runner.Failed() );
+	}
+
+	// 0.10.0: minden vasútállomás-lépésnek szkriptelt sora van
+	// (kivéve a G-Man intrót és a működő tetőt, amit nem
+	// piszkálunk), bemondó fázis tájékozódási szünetet tart.
+	{
+		const char *steps[] = {
+			"trainstation02_ter", "trainstation02_jatszoter",
+			"trainstation03_lepcso", "trainstation03_emelet",
+			"trainstation03_menekules", "trainstation04_alyx",
+			"trainstation05_kovess_alyxot",
+			"trainstation05_teleport", "trainstation05_hev",
+			"trainstation05_teleport_elokeszites",
+			"trainstation01_raktar_ablak",
+			"trainstation05_uditoautomata" };
+		for ( size_t i = 0; i < sizeof( steps ) / sizeof( steps[0] ); ++i )
+		{
+			AccessModAction::Sequence seq = AccessModAction::Build(
+				steps[i], "goto", "-", "-", "Teszt" );
+			assert( seq.scripted );
+			assert( seq.phases.size() >= 2 );
+			for ( size_t j = 0; j < seq.phases.size(); ++j )
+			{
+				assert( !seq.phases[j].announceHu.empty() );
+				if ( seq.phases[j].kind ==
+					AccessModAction::PHASE_ANNOUNCE )
+					assert( seq.phases[j].duration >= 1.0 );
+			}
+		}
+		// Teleport: Kleinerhez vezet, nem wait-csend.
+		AccessModAction::Sequence tp = AccessModAction::Build(
+			"trainstation05_teleport", "goto", "npc_kleiner", "-",
+			"A teleport" );
+		assert( tp.phases[0].targetClass == "npc_kleiner" );
+		// HEV: nem E-felvétel, hanem besétálás a fülkébe.
+		AccessModAction::Sequence hev = AccessModAction::Build(
+			"trainstation05_hev", "use", "item_suit", "-", "HEV" );
+		bool hasClimb = false;
+		for ( size_t j = 0; j < hev.phases.size(); ++j )
+			if ( hev.phases[j].kind == AccessModAction::PHASE_CLIMB )
+				hasClimb = true;
+		assert( hasClimb );
+		// Runner: bemondó fázis kivárja az idejét.
+		AccessModAction::Runner r;
+		AccessModAction::Sequence one;
+		one.titleHu = "Teszt";
+		one.phases.push_back( AccessModAction::Phase(
+			AccessModAction::PHASE_ANNOUNCE, "Szünet." ) );
+		one.phases.push_back( AccessModAction::Phase(
+			AccessModAction::PHASE_ANNOUNCE, "Második." ) );
+		r.Start( one, 0.0 );
+		assert( r.Update( 0.5 ).empty() );
+		assert( !r.Update( 2.0 ).empty() );
+	}
+
 	printf( "test_goal_action: OK\n" );
 	return 0;
 }

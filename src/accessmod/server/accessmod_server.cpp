@@ -474,13 +474,8 @@ static void AccessMod_CheckAinFile( const char *pMapName )
 // A* gráf épül (shared/navigation.h), a játékos és a cél a legközelebbi,
 // rálátással elérhető node-okhoz kapcsolódik. Tartalék: ajtó- és
 // használható entitások waypoint-gráfja látóvonal-ellenőrzéssel.
-static bool AccessMod_HasLineOfSight( const Vector &from, const Vector &to,
-	CBasePlayer *pPlayer )
-{
-	trace_t tr;
-	UTIL_TraceLine( from, to, MASK_SOLID, pPlayer, COLLISION_GROUP_NONE, &tr );
-	return tr.fraction >= 0.99f;
-}
+// (A vékony látóvonal-ellenőrzést a hull-trace váltotta ki:
+// az ülések/ablakok felett átment, a játékos teste nem.)
 
 // Játékosméretű hull-trace: az útvonal-egyszerűsítés csak akkor
 // hagyhat ki útpontot, ha a játékos teste is átfér az egyenes
@@ -625,7 +620,8 @@ static std::vector<AccessModNav::Waypoint> AccessMod_SimplifyPath(
 
 static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 	CBasePlayer *pPlayer, const Vector &start, const Vector &goal,
-	int &outNodeCount, int &outLinkCount )
+	int &outNodeCount, int &outLinkCount,
+	const Vector *pAvoid = NULL )
 {
 	outNodeCount = 0;
 	outLinkCount = 0;
@@ -657,6 +653,12 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 			pNode->GetType() != NODE_CLIMB )
 			continue;
 		Vector o = pNode->GetOrigin();
+		// Újratervezéskor az elakadt útpont környékét kizárjuk,
+		// különben a determinisztikus A* ugyanazt a járhatatlan
+		// útvonalat adja vissza újra és újra.
+		if ( pAvoid && o.DistTo( *pAvoid ) < 60.0f &&
+			o.DistTo( start ) > 60.0f && o.DistTo( goal ) > 60.0f )
+			continue;
 		int kind = AccessModNav::WP_NORMAL;
 		if ( pNode->GetType() == NODE_CLIMB )
 			kind = AccessModNav::WP_LADDER;
@@ -689,6 +691,11 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 		{
 			CAI_Link *pLink = pNode->GetLinkByIndex( l );
 			if ( !pLink )
+				continue;
+			// Kikapcsolt (dinamikus) link: zárt ajtó/kapu mögötti
+			// kapcsolat. Eddig ezeken át is terveztünk, így az
+			// útvonal zárt forgókapun/kihallgatóajtón át vezetett.
+			if ( pLink->m_LinkInfo & bits_LINK_OFF )
 				continue;
 			int destId = pLink->DestNodeID( i );
 			if ( destId < 0 || destId >= numAi )
@@ -729,9 +736,12 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 			Cand c;
 			c.idx = i;
 			c.dist = d;
-			c.los = AccessMod_HasLineOfSight(
-				Vector( point.x, point.y, point.z + 36.0f ),
-				Vector( np.x, np.y, np.z + 36.0f ), pPlayer );
+			// Nem vékony látóvonal (+36 magasságban átment az
+			// ülések/ablakok felett), hanem játékosméretű hull:
+			// a bekötő szakasz is járható kell legyen.
+			c.los = AccessMod_HasHullClearance(
+				Vector( point.x, point.y, point.z + 2.0f ),
+				Vector( np.x, np.y, np.z + 2.0f ), pPlayer );
 			cands.push_back( c );
 		}
 		std::sort( cands.begin(), cands.end(),
@@ -834,9 +844,9 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanEntityPath(
 			float dist = AccessModNav::Dist( a, b );
 			if ( dist > kMaxEdgeUnits )
 				continue;
-			if ( !AccessMod_HasLineOfSight(
-				Vector( a.x, a.y, a.z + 36.0f ),
-				Vector( b.x, b.y, b.z + 36.0f ), pPlayer ) )
+			if ( !AccessMod_HasHullClearance(
+				Vector( a.x, a.y, a.z + 2.0f ),
+				Vector( b.x, b.y, b.z + 2.0f ), pPlayer ) )
 				continue;
 			float cost = dist;
 			if ( graph.GetNode( i ).kind == AccessModNav::WP_DOOR ||
@@ -864,7 +874,8 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanEntityPath(
 }
 
 void AccessMod_SendNavPath( const Vector &goal,
-	const std::string &goalNameHu, const std::string &detailHu = "" )
+	const std::string &goalNameHu, const std::string &detailHu = "",
+	const Vector *pAvoid = NULL )
 {
 	CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
 	if ( !pPlayer )
@@ -872,7 +883,8 @@ void AccessMod_SendNavPath( const Vector &goal,
 	Vector start = pPlayer->GetAbsOrigin();
 	int nodeCount = 0, linkCount = 0;
 	std::vector<AccessModNav::Waypoint> waypoints =
-		AccessMod_PlanAiPath( pPlayer, start, goal, nodeCount, linkCount );
+		AccessMod_PlanAiPath( pPlayer, start, goal, nodeCount, linkCount,
+			pAvoid );
 	int source = 0;
 	if ( waypoints.empty() )
 	{
@@ -1256,6 +1268,17 @@ static void CC_NavPath( const CCommand &args )
 	}
 	Vector goal( (float)atof( args[1] ), (float)atof( args[2] ),
 		(float)atof( args[3] ) );
+	// Opcionális kerülendő pont (elakadt útpont újratervezéskor).
+	if ( args.ArgC() >= 7 )
+	{
+		Vector avoid( (float)atof( args[4] ), (float)atof( args[5] ),
+			(float)atof( args[6] ) );
+		AccessModLog::Write(
+			"Odavezetes ujratervezes kerulendo ponttal: %.0f %.0f %.0f",
+			avoid.x, avoid.y, avoid.z );
+		AccessMod_SendNavPath( goal, "a kiválasztott cél", "", &avoid );
+		return;
+	}
 	AccessMod_SendNavPath( goal, "a kiválasztott cél" );
 }
 

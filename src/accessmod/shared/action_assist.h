@@ -55,7 +55,9 @@ namespace AccessModAction
 		Phase( int k, const std::string &announce, double dur = 0.0,
 			const std::string &cls = "-", const std::string &name = "-" )
 			: kind( k ), targetClass( cls ), targetName( name ),
-			  announceHu( announce ), duration( dur ),
+			  announceHu( announce ),
+			  duration( dur > 0.0 ? dur :
+				( k == PHASE_ANNOUNCE ? 1.8 : 0.0 ) ),
 			  hasTargetPos( false )
 		{
 			targetPos[0] = targetPos[1] = targetPos[2] = 0.0f;
@@ -132,6 +134,28 @@ namespace AccessModAction
 				"kövesd: ez a történet része." ) );
 			return true;
 		}
+		if ( stepId == "trainstation01_kihallgatas" )
+		{
+			// A kihallgatószobába nem szabad egyenesen Barneyra
+			// vezetni: zárt ajtó/fal van köztünk, a rendőr
+			// szkriptje nyitja ki. Előbb az ellenőrzés pontjára
+			// megyünk, ott várunk a félrehívásra, utána követjük
+			// Barneyt a már nyíló ajtón át.
+			out.titleHu = "A kihallgatószoba";
+			out.phases.push_back( NavPos( -3994.0f, -1689.0f, -32.0f,
+				"Az ellenőrzés pontjához vezetlek. Ott egy rendőr "
+				"félre fog hívni: ez a történet része." ) );
+			out.phases.push_back( Phase( PHASE_WAIT,
+				"Várunk a rendőrre. Ha megszólít, ne ellenkezz, "
+				"kövesd a folyosón. B billentyűvel továbbléphetsz, "
+				"ha már elindult veled.", 20.0 ) );
+			out.phases.push_back( Nav( "npc_barney",
+				"Most Barneyhoz, a kihallgatószobába vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Bent vagy a kihallgatószobában. Maradj, és hallgasd "
+				"végig Barneyt és Dr. Kleinert." ) );
+			return true;
+		}
 		if ( stepId == "trainstation01_raktar_ablak" )
 		{
 			out.titleHu = "Ki az ablakon a raktárból";
@@ -140,9 +164,9 @@ namespace AccessModAction
 			out.phases.push_back( Phase( PHASE_CLIMB,
 				"Létra. Mászás a párkányra.", 3.5 ) );
 			out.phases.push_back( Nav( "crate",
-				"Fent vagy. Most egy ládához vezetlek." ) );
+				"Felértél a párkányra. Most egy ládához vezetlek, azt kell az ablak alá tenni." ) );
 			out.phases.push_back( Phase( PHASE_GRAB,
-				"Láda megfogása a használat billentyűvel.", 0.6 ) );
+				"Láda megfogása. Ha a kezedben van, viszem tovább az ablak felé.", 0.6 ) );
 			out.phases.push_back( Nav( "exit",
 				"Ládával a kijárat, az ablak felé vezetlek." ) );
 			out.phases.push_back( Phase( PHASE_DROP,
@@ -150,13 +174,13 @@ namespace AccessModAction
 			out.phases.push_back( Phase( PHASE_JUMP_FORWARD,
 				"Ugrás fel a ládára.", 0.9 ) );
 			out.phases.push_back( Phase( PHASE_ANNOUNCE,
-				"Fent vagy a ládán. Most az ablakpárkány következik." ) );
+				"A ládán állsz, az ablak előtt. Most guggolva ugrunk át az ablakon." ) );
 			out.phases.push_back( Phase( PHASE_CROUCH_JUMP,
 				"Guggolva ugrás az ablakon át.", 1.0 ) );
 			out.phases.push_back( Phase( PHASE_JUMP_DOWN,
 				"Leugrás a túloldalon.", 0.9 ) );
 			out.phases.push_back( Nav( "door",
-				"Lent vagy. Az ajtóhoz vezetlek, ott töltődik a "
+				"Lent vagy az ablak túloldalán. Fordulj jobbra: ott az ajtó, ahhoz vezetlek, ott töltődik a "
 				"következő pálya." ) );
 			out.phases.push_back( Phase( PHASE_USE,
 				"Ajtó kinyitása.", 0.8 ) );
@@ -235,14 +259,22 @@ namespace AccessModAction
 		}
 		if ( stepId == "trainstation05_hev" )
 		{
+			// A ruha üveg mögött van: Barney nyitja ki a fülkét a
+			// panellel, utána bele kell sétálni, nem E-vel felvenni.
 			out.titleHu = "Vedd fel a HEV ruhát";
-			out.phases.push_back( Nav( "item_suit",
-				"A védőruhához vezetlek." ) );
-			out.phases.push_back( Phase( PHASE_USE,
-				"Védőruha felvétele.", 1.0 ) );
 			out.phases.push_back( Phase( PHASE_ANNOUNCE,
-				"HEV ruha felvéve. Az F6 billentyű bemondja az "
-				"életerőt és a páncélt." ) );
+				"Várj Barneyra: ő nyitja ki a védőruha fülkéjét. "
+				"Ha a panelhez lép, a fülke ajtaja kinyílik." ) );
+			out.phases.push_back( Nav( "item_suit",
+				"A védőruha fülkéjéhez vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_CLIMB,
+				"Sétálj be a fülkébe, a ruhába. Érintésre felveszed.",
+				2.5 ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Ha felvetted a HEV ruhát, a mod bemondja az "
+				"életerőt. Az F6 billentyű bármikor bemondja az "
+				"életerőt és a páncélt. Ha nem vetted fel, B "
+				"billentyűvel újrapróbálhatod." ) );
 			return true;
 		}
 		if ( stepId == "trainstation05_teleport_elokeszites" )
@@ -251,8 +283,122 @@ namespace AccessModAction
 			out.phases.push_back( Nav( "npc_alyx",
 				"Alyxhoz vezetlek a laborban." ) );
 			out.phases.push_back( Phase( PHASE_ANNOUNCE,
-				"Kövesd Alyx és Kleiner utasításait. A teleport "
-				"jelenetét a mod külön jelzi." ) );
+				"Kleiner a teleportot készíti elő. Alyx a kamrába "
+				"áll, te a kapcsolónál segítesz: a kilazult "
+				"dugót vissza kell dugni az aljzatba, majd amikor "
+				"Kleiner szól, a piros kapcsolót kell megnyomni." ) );
+			out.phases.push_back( Nav( "func_button",
+				"A kapcsolópanelhez vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"A kapcsolónál vagy. Csak akkor nyomd meg a "
+				"használat billentyűvel, amikor Kleiner szól. "
+				"A jelenetet a mod külön jelzi." ) );
+			return true;
+		}
+		// 0.10.0: minden vasútállomás-lépéshez szkriptelt sor,
+		// hogy a B/automission ne az általános kijárat-célra
+		// fusson zárt területeken át.
+		if ( stepId == "trainstation02_ter" )
+		{
+			out.titleHu = "Ki a térre";
+			out.phases.push_back( Nav( "door",
+				"A kijárati ajtóhoz vezetlek, ki a térre." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Ajtó kinyitása.", 0.8 ) );
+			out.phases.push_back( Nav( "exit",
+				"Át a téren a következő szakasz felé vezetlek. "
+				"A rendőrök és a szkenner embereket jeleznek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"A téren vagy. A következő küldetéspont a "
+				"sikátor vagy a játszótér." ) );
+			return true;
+		}
+		if ( stepId == "trainstation02_jatszoter" )
+		{
+			out.titleHu = "A játszótér";
+			out.phases.push_back( Nav( "exit",
+				"A játszótéren át a következő kijárat felé "
+				"vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Átértél a játszótéren, vagy elakadtál. B "
+				"billentyűvel újrapróbálhatod, G billentyűvel "
+				"odavezetést kérhetsz." ) );
+			return true;
+		}
+		if ( stepId == "trainstation03_lepcso" )
+		{
+			out.titleHu = "Fel a lépcsőn";
+			out.phases.push_back( Nav( "door",
+				"A lépcsőház ajtajához vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Ajtó kinyitása.", 0.8 ) );
+			out.phases.push_back( Nav( "exit",
+				"Fel a lépcsőn, az emelet felé vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Felértél, vagy elakadtál a lépcsőn. B "
+				"billentyűvel újrapróbálhatod." ) );
+			return true;
+		}
+		if ( stepId == "trainstation03_emelet" )
+		{
+			out.titleHu = "Az emeleten";
+			out.phases.push_back( Nav( "door",
+				"Az emeleti ajtóhoz vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_USE,
+				"Ajtó kinyitása. Bent emberek vannak, a "
+				"szkenner jelzi őket.", 0.8 ) );
+			out.phases.push_back( Nav( "exit",
+				"Át a lakáson a következő szakasz felé vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Átértél a lakáson, vagy elakadtál. B "
+				"billentyűvel újrapróbálhatod." ) );
+			return true;
+		}
+		if ( stepId == "trainstation03_menekules" )
+		{
+			out.titleHu = "Menekülés a tető felé";
+			out.phases.push_back( Nav( "exit",
+				"A tetőre vezető kijárat felé vezetlek. "
+				"Rendőrök üldöznek, de ne állj meg." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Kint vagy a tető felé. A következő "
+				"küldetéspont a tetős menekülés." ) );
+			return true;
+		}
+		if ( stepId == "trainstation04_alyx" )
+		{
+			out.titleHu = "Alyx megmentése";
+			out.phases.push_back( Nav( "npc_alyx",
+				"Alyxhoz vezetlek. Ő ment meg a rendőröktől." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Alyx mellett vagy. Tovább követem, ha "
+				"továbbindul a labor felé." ) );
+			return true;
+		}
+		if ( stepId == "trainstation05_kovess_alyxot" )
+		{
+			out.titleHu = "Kövesd Alyxot a laborba";
+			out.phases.push_back( Nav( "npc_alyx",
+				"Alyxot követem veled a titkos átjárón át a "
+				"laborba." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Alyx mellett vagy a laborban. Ha továbbindul, "
+				"a G billentyű újra követi." ) );
+			return true;
+		}
+		if ( stepId == "trainstation05_teleport" )
+		{
+			out.titleHu = "A teleport";
+			out.phases.push_back( Nav( "npc_kleiner",
+				"Kleinerhez, a teleportkamra közelébe vezetlek." ) );
+			out.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Állj be a teleportkamrába, amikor Kleiner szól, "
+				"és maradj nyugton. A jelenetet a mod külön "
+				"jelzi. Valami el fog romlani: ez a történet "
+				"része, nem a te hibád." ) );
+			out.phases.push_back( Phase( PHASE_WAIT,
+				"Várunk a teleport jelenetére. B billentyűvel "
+				"továbbléphetsz, ha már megtörtént.", 30.0 ) );
 			return true;
 		}
 		out.scripted = false;
@@ -397,9 +543,12 @@ namespace AccessModAction
 	{
 	public:
 		Runner() : m_active( false ), m_index( 0 ), m_phaseSince( 0.0 ),
-			m_waitingNav( false ) {}
+			m_waitingNav( false ), m_failed( false ), m_retries( 0 ) {}
 
 		bool IsActive() const { return m_active; }
+		// Volt-e sikertelen odavezetés ebben a sorban. Automission
+		// ez alapján nem lép tovább úgy, mintha sikerült volna.
+		bool Failed() const { return m_failed; }
 		bool WaitingNav() const { return m_waitingNav; }
 		size_t Index() const { return m_index; }
 		size_t Count() const { return m_seq.phases.size(); }
@@ -409,6 +558,8 @@ namespace AccessModAction
 		{
 			m_seq = seq;
 			m_active = !seq.phases.empty();
+			m_failed = false;
+			m_retries = 0;
 			m_index = 0;
 			m_phaseSince = now;
 			m_waitingNav = m_active &&
@@ -439,8 +590,8 @@ namespace AccessModAction
 			const Phase *p = Current();
 			if ( !p || m_waitingNav )
 				return "";
-			if ( p->kind == PHASE_ANNOUNCE )
-				return Advance( now );
+			// 0.10.0: a bemondó fázis is kivárja a maga idejét
+			// (tájékozódási szünet), nem lép azonnal tovább.
 			if ( p->duration > 0.0 && now - m_phaseSince >= p->duration )
 				return Advance( now );
 			return "";
@@ -458,10 +609,29 @@ namespace AccessModAction
 		{
 			if ( !m_active || !m_waitingNav )
 				return "";
+			// 0.10.0: egyszer újrapróbáljuk ugyanazt a rész-lépést
+			// (új útvonaltervvel), nem ugrunk vakon a következőre,
+			// mintha sikerült volna. Másodszorra tovább lépünk, de
+			// a sor sikertelennek számít (automission nem lép
+			// tovább rá).
+			if ( m_retries < 1 )
+			{
+				++m_retries;
+				m_phaseSince = now;
+				m_waitingNav = true;
+				const Phase *p = Current();
+				return std::string(
+					"Az odavezetés ehhez a rész-lépéshez nem "
+					"sikerült. Új útvonallal újrapróbálom: " ) +
+					( p ? p->announceHu : std::string() );
+			}
 			m_waitingNav = false;
+			m_failed = true;
 			std::string msg = Advance( now );
-			return "Az odavezetés ehhez a rész-lépéshez nem sikerült, "
-				"a következő rész-lépéssel próbálkozom. " + msg;
+			return "Az odavezetés ehhez a rész-lépéshez másodszorra "
+				"sem sikerült. Nem állítom, hogy kész: a következő "
+				"rész-lépéssel próbálkozom, B billentyűvel "
+				"újraindíthatod a sort. " + msg;
 		}
 
 		// B újranyomása: ugrás a következő rész-lépésre.
@@ -485,6 +655,7 @@ namespace AccessModAction
 	private:
 		std::string Advance( double now )
 		{
+			m_retries = 0;
 			++m_index;
 			m_phaseSince = now;
 			if ( m_index >= m_seq.phases.size() )
@@ -509,5 +680,7 @@ namespace AccessModAction
 		size_t m_index;
 		double m_phaseSince;
 		bool m_waitingNav;
+		bool m_failed;
+		int m_retries;
 	};
 }

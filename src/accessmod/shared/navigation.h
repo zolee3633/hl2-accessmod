@@ -421,6 +421,14 @@ namespace AccessModNav
 		const Vec3 &GoalPos() const { return m_goalPos; }
 		size_t WaypointCount() const { return m_path.size(); }
 		size_t WaypointIndex() const { return m_waypointIndex; }
+		// Aktuális útpont (újra tervezéskor kizárandó pontként is).
+		bool CurrentWaypoint( Vec3 &out ) const
+		{
+			if ( m_waypointIndex >= m_path.size() )
+				return false;
+			out = m_path[m_waypointIndex].pos;
+			return true;
+		}
 
 		void Configure( double progressIntervalSeconds )
 		{
@@ -675,6 +683,21 @@ namespace AccessModNav
 				return d;
 			}
 
+			// Elhaladtunk az útpont mellett: ha a következő útpont
+			// már közelebb van, mint az aktuális, és az aktuális
+			// 2,5 méteren belül van, nem fordulunk vissza érte
+			// (körbejárás szűk helyen, pl. vonatajtó/forgókapu).
+			if ( wp.kind == WP_NORMAL &&
+				m_waypointIndex + 1 < m_path.size() &&
+				dist2d <= 2.5f * m_unitsPerMeter &&
+				Dist2D( playerPos, m_path[m_waypointIndex + 1].pos ) <
+					dist2d )
+			{
+				AdvanceWaypoint( now, playerPos );
+				d.state = m_state;
+				return d;
+			}
+
 			// Normál haladás.
 			if ( dist2d <= reachRadius &&
 				std::fabs( playerPos.z - wp.pos.z ) <= 2.0f * m_unitsPerMeter )
@@ -844,6 +867,10 @@ namespace AccessModNav
 		void AdvanceWaypoint( double now, const Vec3 &playerPos )
 		{
 			++m_waypointIndex;
+			// Útpont elérése valódi haladás: a bolyongás-számláló
+			// nullázódik, különben a pálya eleji újratervezések
+			// után később is azonnal leállna a vezetés.
+			m_wanderReplans = 0;
 			m_bestRemainingMeters = 1e9f;
 			m_bestRemainingTime = now;
 			m_recoveries = 0;

@@ -400,6 +400,25 @@ int main()
 		assert( c.GetState() == STATE_RECOVER_STRAFE );
 	}
 
+	// Elhaladt útpont kihagyása és bolyongás-számláló nullázása
+	// valódi haladás után (vasútállomás-javítás).
+	{
+		Controller c;
+		c.Configure( 0.0 );
+		c.BeginPlanning( Vec3( 2000, 0, 0 ), "cél", 0.0 );
+		std::vector<Waypoint> path;
+		path.push_back( Waypoint( Vec3( 400, 0, 0 ), WP_NORMAL ) );
+		path.push_back( Waypoint( Vec3( 500, 0, 0 ), WP_NORMAL ) );
+		path.push_back( Waypoint( Vec3( 2000, 0, 0 ), WP_GOAL ) );
+		c.SetPath( path, 0.0, Vec3( 0, 0, 0 ) );
+		Vec3 cur;
+		assert( c.CurrentWaypoint( cur ) && cur.x == 400.0f );
+		// Az első útpont mellett elhaladtunk, a második közelebb van.
+		Decision d = c.Update( 1.0, Vec3( 470, 0, 0 ), 0.0f, false );
+		assert( c.WaypointIndex() == 1 );
+		(void)d;
+	}
+
 	printf( "test_navigation: OK\n" );
 	return 0;
 }

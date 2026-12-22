@@ -1394,21 +1394,32 @@ static void UpdateActionAssist( float now )
 	case AccessModAction::PHASE_USE:
 	case AccessModAction::PHASE_GRAB:
 	case AccessModAction::PHASE_DROP:
-		s_move.use = true;
+		// 0.10.0: rövid E-impulzus. A megfogás/letevés kapcsoló:
+		// ha a teljes fázis alatt nyomva tartanánk, a motor a
+		// nyomva tartást ismételt használatnak veheti (láda
+		// felvétele után azonnal leejtés, ajtó visszazárása).
+		s_move.use = elapsed < 0.25f;
 		break;
 	case AccessModAction::PHASE_CLIMB:
-		s_move.use = true;
+		// Létrára lépés E-impulzussal, utána előre felfelé.
+		s_move.use = elapsed < 0.25f;
 		s_move.forward = true;
 		break;
 	case AccessModAction::PHASE_JUMP_FORWARD:
 	case AccessModAction::PHASE_JUMP_DOWN:
+		// Lassú nekifutás, hogy ne szaladjunk túl a ládán/párkányon.
 		s_move.forward = true;
+		s_move.walk = true;
 		s_move.jump = elapsed < 0.25f;
 		break;
 	case AccessModAction::PHASE_CROUCH_JUMP:
-		s_move.duck = true;
+		// Guggoló ugrás sorrendje: ugrás előre, majd a levegőben
+		// guggolás (így fér át az ablakon). Egyszerre nyomva a
+		// guggolás lenyomja az ugrást.
 		s_move.forward = true;
-		s_move.jump = elapsed < 0.3f;
+		s_move.walk = true;
+		s_move.jump = elapsed < 0.25f;
+		s_move.duck = elapsed >= 0.2f;
 		break;
 	case AccessModAction::PHASE_PULL:
 		// Gravitációs fegyver jobb gombja: tárgy magadhoz húzása.
@@ -1535,7 +1546,7 @@ static void UpdateAutomission( float now )
 	// Az aktuális lépés akciósora véget ért.
 	s_autoMissionStepActive = false;
 	const AccessModMissionStep *next = AccessModMission::NextStepPeek();
-	bool success = !s_autoMission.Failed();
+	bool success = !s_autoMission.Failed() && !s_actionRunner.Failed();
 	using namespace AccessModAutoMission;
 	Decision d = s_autoMission.StepFinished( success, next != NULL,
 		next && ( next->combat || next->action == "combat" ) );
@@ -1920,9 +1931,16 @@ static void UpdateNavigation()
 	if ( decision.requestReplan )
 	{
 		AccessModNav::Vec3 goal = s_nav.GoalPos();
+		AccessModNav::Vec3 avoid;
 		char cmd[256];
-		snprintf( cmd, sizeof( cmd ), "accessmod_nav_path %.1f %.1f %.1f",
-			goal.x, goal.y, goal.z );
+		if ( s_nav.CurrentWaypoint( avoid ) )
+			snprintf( cmd, sizeof( cmd ),
+				"accessmod_nav_path %.1f %.1f %.1f %.1f %.1f %.1f",
+				goal.x, goal.y, goal.z, avoid.x, avoid.y, avoid.z );
+		else
+			snprintf( cmd, sizeof( cmd ),
+				"accessmod_nav_path %.1f %.1f %.1f",
+				goal.x, goal.y, goal.z );
 		ExecServerCmd( cmd, true );
 	}
 	UpdateObstacleWatch( now );
@@ -2136,6 +2154,24 @@ static void CC_NavToggle()
 				AccessModSpeechQueue::PRIO_RESPONSE, true );
 			s_selectedScanId = -1;
 		}
+	}
+	if ( step && ( step->action == "wait" || step->action == "combat" ) )
+	{
+		// Várakozás/harc lépésnél nincs odavezetési cél. Eddig a
+		// G ilyenkor a pálya kijáratát oldotta fel célként
+		// (napló: G-Man jelenet alatt 66 méteres kijárathoz
+		// vezetett volna zárt területeken át).
+		SpeakIfEnabled( step->action == "wait"
+			? "Ez jelenet vagy várakozás: nincs odavezetési cél. "
+				"Hallgasd végig, utána az F12 vagy a következő "
+				"feladat bemondása után nyomd meg újra a G billentyűt."
+			: "Harc következik ennél a feladatnál. A T billentyű "
+				"célpontot rögzít, a K a harcsegítség fokozatát "
+				"váltja, az F12 tovább lép a feladattal.",
+			AccessModSpeechQueue::PRIO_RESPONSE, true );
+		AccessModLog::Write( "Odavezetes G wait/combat lepesnel nem indul: %s",
+			step->id.c_str() );
+		return;
 	}
 	if ( step && step->hasTargetPos )
 	{
