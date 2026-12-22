@@ -29,6 +29,7 @@
 		"hint3"		"Maradj Alyx mögött a folyosón és a liftnél. Amikor az automata félrecsúszik, menj be a laborba, és várj, amíg Barney is megérkezik."
 		"action"		"follow"
 		"target_class"		"npc_alyx"
+		"target_name"		"alyx"
 		"combat"		"0"
 	}
 
@@ -80,6 +81,7 @@
 		"hint3"		"Menj be a platformra, állj nyugodtan, és hallgasd végig a jelenetet. A teleport félresikerül: egy járdán találod magad a laboron kívül. Onnan leugorva folytatódik az út."
 		"action"		"goto"
 		"target_class"		"npc_kleiner"
+		"target_name"		"kleiner"
 		"combat"		"0"
 	}
 

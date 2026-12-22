@@ -65,6 +65,7 @@
 		"hint3"		"Kövesd Alyxot a folyosón és a lifthez. Beszél hozzád közben: hallgasd meg, és maradj a közelében. A pálya a labor felé vezető úton töltődik tovább."
 		"action"		"follow"
 		"target_class"		"npc_alyx"
+		"target_name"		"alyx"
 		"combat"		"0"
 	}
 

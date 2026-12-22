@@ -409,7 +409,7 @@ namespace AccessModNav
 			  m_useSent( false ), m_planningFallbackSent( false ), m_lastProgressAnnounce( -1000.0 ),
 			  m_progressInterval( 15.0 ), m_unitsPerMeter( 39.37f ),
 			  m_bestRemainingMeters( 1e9f ), m_bestRemainingTime( 0.0 ),
-			  m_wanderReplans( 0 ) {}
+			  m_wanderReplans( 0 ), m_totalReplans( 0 ) {}
 
 		int GetState() const { return m_state; }
 		bool IsActive() const
@@ -452,7 +452,10 @@ namespace AccessModNav
 			m_waypointIndex = 0;
 			m_recoveries = 0;
 			if ( !quiet )
+			{
 				m_replans = 0;
+				m_totalReplans = 0;
+			}
 			m_bestRemainingMeters = 1e9f;
 			m_bestRemainingTime = now;
 			m_wanderReplans = 0;
@@ -763,10 +766,11 @@ namespace AccessModNav
 					m_bestRemainingMeters = remaining;
 					m_bestRemainingTime = now;
 					++m_wanderReplans;
+					++m_totalReplans;
 					d.forward = false;
 					d.strafeLeft = d.strafeRight = false;
 					d.state = m_state;
-					if ( m_wanderReplans > 3 )
+					if ( m_wanderReplans > 3 || m_totalReplans > 10 )
 					{
 						m_state = STATE_FAILED;
 						d.state = m_state;
@@ -810,7 +814,8 @@ namespace AccessModNav
 				{
 					m_recoveries = 0;
 					++m_replans;
-					if ( m_replans > 3 )
+					++m_totalReplans;
+					if ( m_replans > 3 || m_totalReplans > 10 )
 					{
 						m_state = STATE_FAILED;
 						d.state = m_state;
@@ -903,5 +908,6 @@ namespace AccessModNav
 		float m_bestRemainingMeters;
 		double m_bestRemainingTime;
 		int m_wanderReplans;
+		int m_totalReplans; // célonkénti összes újratervezés (0.10.1)
 	};
 }

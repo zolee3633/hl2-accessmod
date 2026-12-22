@@ -362,6 +362,9 @@ namespace AccessModScan
 		const std::string &c = o.className;
 		if ( c.empty() || c == "player" || c == "worldspawn" )
 			return false;
+		if ( c == "npc_alyx" || c == "npc_barney" ||
+			c == "npc_kleiner" )
+			return true; // történeti társ egészségértéktől függetlenül
 		if ( StartsWithStr( c, "npc_" ) )
 			return o.health > 0; // halott NPC nem érdekes
 		if ( IsVendingMachine( o ) || IsHazard( o ) || IsDoorClass( c ) ||

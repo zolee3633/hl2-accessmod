@@ -1306,15 +1306,41 @@ static void __MsgFunc_AccessModNavPath( bf_read &msg )
 	}
 	if ( path.empty() )
 	{
-		// Tartalék: egyenes vonalú ("beacon") vezetés elakadás-kezeléssel,
-		// ha node-/waypoint-útvonal nem található.
+		// 0.10.1: üres útvonal távoli célhoz = hiba, nem egyenes
+		// vonalú vezetés zárt ajtón/falon át. Egyenes vezetés csak
+		// közeli célhoz (10 méteren belül) marad tartaléknak.
+		float goalMeters = AccessModNav::Dist( playerPos,
+			s_nav.GoalPos() ) / 39.37f;
+		if ( goalMeters > 10.0f )
+		{
+			AccessModLog::Write(
+				"Odavezetes: nincs utvonal a tavoli celhoz, nem vezetek falon at." );
+			SpeakIfEnabled(
+				"Nem találtam járható útvonalat a célhoz, ezért nem "
+				"vezetlek egyenes vonalban falon vagy zárt ajtón át. "
+				"Lehet, hogy ajtó vagy jelenet nyitja ki az utat. "
+				"Az O billentyű akadályt mond, a V a környezetet, "
+				"a B akciósegítséget indít.",
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			if ( s_autoMission.Running() )
+				s_autoMission.MarkFailed();
+			if ( s_actionRunner.IsActive() && s_actionRunner.WaitingNav() )
+			{
+				std::string msg = s_actionRunner.NavFailed( now );
+				if ( !msg.empty() )
+					SpeakIfEnabled( msg,
+						AccessModSpeechQueue::PRIO_RESPONSE, false );
+				StartActionPhase( now );
+			}
+			return;
+		}
 		AccessModLog::Write(
-			"Odavezetes: nincs waypoint-utvonal, egyenes vonalu vezetes a celhoz." );
+			"Odavezetes: nincs waypoint-utvonal, egyenes vonalu vezetes kozeli celhoz." );
 		path.push_back( AccessModNav::Waypoint( s_nav.GoalPos(),
 			AccessModNav::WP_GOAL ) );
 		SpeakIfEnabled(
-			"Útvonal nem található a térkép pontjain át, egyenes vonalban "
-			"próbálok vezetni. Elakadáskor jelezni fogok.",
+			"Útvonal nem található a térkép pontjain át, közeli célhoz "
+			"egyenes vonalban próbálok vezetni. Elakadáskor jelezni fogok.",
 			AccessModSpeechQueue::PRIO_STATUS, false );
 	}
 	SpeakIfEnabled( s_nav.SetPath( path, now, playerPos, s_navFollow ),
@@ -2172,6 +2198,25 @@ static void CC_NavToggle()
 		AccessModLog::Write( "Odavezetes G wait/combat lepesnel nem indul: %s",
 			step->id.c_str() );
 		return;
+	}
+	if ( step )
+	{
+		// 0.10.1: szkriptelt lépésnél a G is a szkriptelt sort
+		// indítja, nem a nyers célt (kihallgatásnál nem egyenesen
+		// Barneyra zárt ajtón át, ablaknál nem a létrára vissza).
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			step->id, step->action, step->targetClass,
+			step->targetName, step->title );
+		if ( seq.scripted && !seq.phases.empty() &&
+			!step->hasTargetPos )
+		{
+			s_actionNavFollow = step->action == "follow";
+			std::string msg = s_actionRunner.Start( seq, now );
+			SpeakIfEnabled( msg,
+				AccessModSpeechQueue::PRIO_RESPONSE, true );
+			StartActionPhase( now );
+			return;
+		}
 	}
 	if ( step && step->hasTargetPos )
 	{

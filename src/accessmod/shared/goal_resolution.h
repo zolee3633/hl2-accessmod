@@ -323,6 +323,9 @@ namespace AccessModGoal
 		AccessModScan::Object o;
 		o.className = c.className;
 		o.health = c.health;
+		if ( c.className == "npc_pigeon" || c.className == "npc_crow" ||
+			c.className == "npc_seagull" )
+			return false; // madár nem társ-cél (log: Alyx helyett galamb)
 		return AccessModScan::StartsWithStr( c.className, "npc_" ) &&
 			AccessModScan::Categorize( o ) == AccessModScan::CAT_ALLY;
 	}

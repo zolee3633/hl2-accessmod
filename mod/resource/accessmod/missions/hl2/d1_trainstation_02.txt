@@ -29,6 +29,7 @@
 		"hint3"		"Menj a dobozhoz, nyomd meg a használat billentyűt, fordulj a kuka felé, és engedd el a dobozt a kuka fölött. Ha inkább dacos akarsz lenni, dobd a rendőrhöz, és fuss tovább balra a nagy ajtó felé."
 		"action"		"use"
 		"target_class"		"npc_metropolice"
+		"target_name"		"cupcop"
 		"combat"		"0"
 	}
 
