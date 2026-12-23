@@ -35,10 +35,10 @@
 ;
 ; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
 ; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
-;   ISCC.exe /DMyAppVersion=0.10.2 installer\accessmod.iss
+;   ISCC.exe /DMyAppVersion=0.10.3 installer\accessmod.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.10.2"
+  #define MyAppVersion "0.10.3"
 #endif
 #define MyAppName "Half-Life 2 - AccessMod"
 #define MyAppPublisher "AccessMod projekt"
@@ -61,7 +61,7 @@ SolidCompression=yes
 WizardStyle=modern
 ; A mod mappa neve rögzített, a telepítő nem tesz hozzá verzió-almappát.
 DirExistsWarning=no
-; 0.10.2: ha a jatek fut frissiteskor, a DLL-ek zaroltak lehetnek.
+; 0.10.3: ha a jatek fut frissiteskor, a DLL-ek zaroltak lehetnek.
 ; Kerjuk az alkalmazasok bezarasat, es zarolt fajl eseten
 ; ujrainditas utani csere tortenjen, ne maradjon vegyes DLL-keszlet.
 CloseApplications=yes
@@ -600,6 +600,57 @@ end;
 { Telepítés után: ha bármely felhasználói fájl mégis hiányozna,
   a biztonsági mentésből pótoljuk. A mentés maga megmarad
   visszaálláshoz. }
+
+{ 0.10.3: telepitesi diagnosztika NVDA-val felolvashato txt-be.
+  Ha a jatek log nelkul lep ki, ez a fajl mutatja, hova telepult a mod,
+  megvannak-e a DLL-ek, mekkorak es mi az MD5-uk, es honnan indulna. }
+procedure WriteInstallDiagnostic(AppDir: String);
+var
+  Lines: TArrayOfString;
+  Names: TArrayOfString;
+  I: Integer;
+  Size: Int64;
+  Full: String;
+begin
+  SetArrayLength(Names, 8);
+  Names[0] := 'accessmod_version.txt';
+  Names[1] := 'gameinfo.txt';
+  Names[2] := 'bin\client.dll';
+  Names[3] := 'bin\server.dll';
+  Names[4] := 'bin\Tolk.dll';
+  Names[5] := 'bin\nvdaControllerClient32.dll';
+  Names[6] := 'bin\SAAPI32.dll';
+  Names[7] := 'bin\dolapi32.dll';
+  SetArrayLength(Lines, 0);
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'AccessMod telepitesi ellenorzes';
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'Datum: ' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':');
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'Telepito verzio: {#MyAppVersion}';
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'Mod mappa: ' + AppDir;
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'SDK Base exe: ' + GetSdkBaseExe('');
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'Parancsikon cel: ' + GetSdkBaseExe('') + ' -game "' + AppDir + '"';
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    Full := AppDir + '\' + Names[I];
+    SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+    if FileExists(Full) and FileSize(Full, Size) then
+      Lines[GetArrayLength(Lines) - 1] := Names[I] + ': megvan, ' +
+        IntToStr(Size) + ' bajt, MD5=' + GetMD5OfFile(Full)
+    else
+      Lines[GetArrayLength(Lines) - 1] := Names[I] + ': HIANYZIK';
+  end;
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] :=
+    'Megjegyzes: ha a telepito ujrainditast kert (zarolt DLL), a csere ' +
+    'csak ujrainditas utan tortenik meg; addig ne inditsd a jatekot.';
+  SaveStringsToFile(AppDir + '\accessmod_telepites_ellenorzes.txt', Lines, False);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   AppDir: String;
@@ -618,7 +669,8 @@ begin
   if CurStep = ssPostInstall then
   begin
     AppDir := ExpandConstant('{app}');
-    { 0.10.2: kulcsfajlok ellenorzese telepites utan. }
+    WriteInstallDiagnostic(AppDir);
+    { 0.10.3: kulcsfajlok ellenorzese telepites utan. }
     if (not FileExists(AppDir + '\bin\client.dll')) or
        (not FileExists(AppDir + '\bin\server.dll')) or
        (not FileExists(AppDir + '\bin\Tolk.dll')) or

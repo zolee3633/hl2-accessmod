@@ -5,6 +5,7 @@
 #include "scene_guide.h"
 #include "../shared/scene_monitor.h"
 #include "../shared/accessmod_log.h"
+#include "../shared/accessmod_bootstrap.h"
 #include "../shared/health_monitor.h"
 #include "../shared/campaign.h"
 #include "../shared/spoken_menu.h"
@@ -37,6 +38,9 @@
 #include <cstdlib>
 #include <vector>
 #include <algorithm>
+
+// 0.10.3: legkorabbi bootstrap-naplo, meg a convarok elott.
+static AccessModBootstrap::Marker s_bootstrapMarker( "client.dll", ACCESSMOD_VERSION );
 
 // --- Beállítások (convarok) -------------------------------------------------
 // Harcsegítség fokozatai: 0 = csak bemondás, 1 = célzás rásegítés,

@@ -2,6 +2,7 @@
 #include "accessmod_server.h"
 #include "entity_dump.h"
 #include "../shared/accessmod_log.h"
+#include "../shared/accessmod_bootstrap.h"
 #include "entitylist.h"
 #include "player.h"
 #include "enginecallback.h"
@@ -28,6 +29,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+static AccessModBootstrap::Marker s_bootstrapMarker( "server.dll", ACCESSMOD_VERSION );
 static bool s_initialized = false;
 static std::string s_gameDir;
 static int s_scanSeq = 0;
