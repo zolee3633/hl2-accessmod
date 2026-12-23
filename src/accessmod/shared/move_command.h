@@ -27,6 +27,7 @@ namespace AccessModMove
 		BTN_MOVELEFT  = ( 1 << 9 ),
 		BTN_MOVERIGHT = ( 1 << 10 ),
 		BTN_ATTACK2 = ( 1 << 11 ),
+		BTN_SPEED   = ( 1 << 17 ),
 		BTN_WALK    = ( 1 << 18 )
 	};
 
@@ -49,20 +50,22 @@ namespace AccessModMove
 		bool duck;
 		bool use;
 		bool walk;    // lassú haladás cél közelében
+		bool attack;  // gravity gun tolás / lövés
 		bool attack2; // gravity gun húzás
+		bool speed;   // sprint
 		bool hasDesiredYaw;
 		float desiredYawDeg;
 
 		State()
 			: forward( false ), back( false ), strafeLeft( false ),
 			  strafeRight( false ), jump( false ), duck( false ),
-			  use( false ), walk( false ), attack2( false ),
+			  use( false ), walk( false ), attack( false ), attack2( false ), speed( false ),
 			  hasDesiredYaw( false ), desiredYawDeg( 0.0f ) {}
 
 		bool Any() const
 		{
 			return forward || back || strafeLeft || strafeRight ||
-				jump || duck || use || walk || attack2 ||
+				jump || duck || use || walk || attack || attack2 || speed ||
 				hasDesiredYaw;
 		}
 		void Clear() { *this = State(); }
@@ -100,7 +103,9 @@ namespace AccessModMove
 		if ( s.duck )    buttons |= BTN_DUCK;
 		if ( s.use )     buttons |= BTN_USE;
 		if ( s.walk )    buttons |= BTN_WALK;
+		if ( s.attack ) buttons |= BTN_ATTACK;
 		if ( s.attack2 ) buttons |= BTN_ATTACK2;
+		if ( s.speed ) buttons |= BTN_SPEED;
 		return true;
 	}
 }

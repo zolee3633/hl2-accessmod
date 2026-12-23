@@ -98,7 +98,7 @@ void AccessMod_SendTargets()
 
 	struct Row
 	{
-		CBaseCombatCharacter *ent;
+		CBaseEntity *ent;
 		float distMeters;
 	};
 	std::vector<Row> rows;
@@ -108,22 +108,28 @@ void AccessMod_SendTargets()
 	{
 		CBaseCombatCharacter *pChar =
 			dynamic_cast<CBaseCombatCharacter *>( pEnt );
-		if ( !pChar || pChar == pPlayer )
+		const char *pClass = pEnt->GetClassname();
+		bool isGrenade = pClass && !strcmp( pClass, "npc_grenade_frag" );
+		if ( ( !pChar && !isGrenade ) || pEnt == pPlayer )
 			continue;
-		const char *pClass = pChar->GetClassname();
 		if ( AccessModTarget::IsFriendlyClass( pClass ) )
 			continue;
-		Disposition_t disp = pChar->IRelationType( pPlayer );
-		bool friendly = ( disp == D_LI );
-		bool hostile = ( disp == D_HT ) ||
+		bool friendly = false;
+		bool hostile = isGrenade ||
 			AccessModTarget::IsHostileClass( pClass );
+		if ( pChar )
+		{
+			Disposition_t disp = pChar->IRelationType( pPlayer );
+			friendly = ( disp == D_LI );
+			hostile = hostile || ( disp == D_HT );
+		}
 		if ( friendly || !hostile )
 			continue;
-		float distMeters = eye.DistTo( pChar->WorldSpaceCenter() ) / 39.37f;
+		float distMeters = eye.DistTo( pEnt->WorldSpaceCenter() ) / 39.37f;
 		if ( distMeters > 80.0f )
 			continue;
 		Row row;
-		row.ent = pChar;
+		row.ent = pEnt;
 		row.distMeters = distMeters;
 		rows.push_back( row );
 	}
@@ -155,11 +161,12 @@ void AccessMod_SendTargets()
 			WRITE_BYTE( (int)( chunks[c].second - chunks[c].first ) );
 			for ( size_t i = chunks[c].first; i < chunks[c].second; ++i )
 			{
-				CBaseCombatCharacter *pChar = rows[i].ent;
+				CBaseEntity *pEnt = rows[i].ent;
+				CBaseCombatCharacter *pChar = dynamic_cast<CBaseCombatCharacter *>( pEnt );
 				CAI_BaseNPC *pNpc = dynamic_cast<CAI_BaseNPC *>( pChar );
 				bool attacking = pNpc && pNpc->GetEnemy() == pPlayer;
-				bool visible = pChar->IsAlive() && pPlayer->FVisible( pChar );
-				Vector center = pChar->WorldSpaceCenter();
+				bool visible = pPlayer->FVisible( pEnt ) && ( !pChar || pChar->IsAlive() );
+				Vector center = pEnt->WorldSpaceCenter();
 				Vector delta = center - eye;
 				float bearing = eyeAngles.y - atan2f( delta.y, delta.x ) * 180.0f / 3.14159265f;
 				while ( bearing > 180.0f ) bearing -= 360.0f;
@@ -167,13 +174,13 @@ void AccessMod_SendTargets()
 				int flags = 1;
 				if ( attacking ) flags |= 4;
 				if ( visible ) flags |= 8;
-				WRITE_SHORT( pChar->entindex() );
+				WRITE_SHORT( pEnt->entindex() );
 				WRITE_STRING( AccessModUserMsg::TruncateBytes(
-					pChar->GetClassname() ? pChar->GetClassname() : "", 31 ).c_str() );
+					pEnt->GetClassname() ? pEnt->GetClassname() : "", 31 ).c_str() );
 				WRITE_STRING( AccessModUserMsg::TruncateBytes(
-					pChar->GetEntityName().ToCStr(), 31 ).c_str() );
-				WRITE_SHORT( pChar->GetHealth() );
-				WRITE_SHORT( pChar->GetMaxHealth() );
+					pEnt->GetEntityName().ToCStr(), 31 ).c_str() );
+				WRITE_SHORT( pChar ? pChar->GetHealth() : 1 );
+				WRITE_SHORT( pChar ? pChar->GetMaxHealth() : 1 );
 				WRITE_BYTE( flags );
 				WRITE_FLOAT( rows[i].distMeters );
 				WRITE_FLOAT( bearing );

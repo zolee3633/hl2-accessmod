@@ -1,0 +1,113 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_citadel_01 (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
+"mission"
+{
+	"map"		"ep1_citadel_01"
+	"title"		"Undue Alarm - a Citadella belseje"
+
+	"step"
+	{
+		"id"			"ep1_01_ablak"
+		"title"			"Ugorj át a korláton"
+		"instruction"	"Az átlátszó üvegjárdánál fordulj balra, és ugorj át a korláton az alsó szintre. Várj Alyxra, majd kövesd az ajtóhoz."
+		"hint1"			"A cél: Ugorj át a korláton."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"goto"
+		"target_class"	"exit"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_eroer"
+		"title"			"Alyx kinyitja az erőteret"
+		"instruction"	"A stalkerek szobája előtt Alyx konzolt használ és leengedi a kis erőteret. Várj mellette, ne menj a nagy erőtérbe."
+		"hint1"			"A cél: Alyx kinyitja az erőteret."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"wait"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_lift_le"
+		"title"			"Ereszkedj le a lifthez"
+		"instruction"	"Guggolva ereszkedj le az átlátszó liftre, húzd le róla a fémtörmeléket a gravitációs fegyverrel, majd használd a fali töltőállomást: E-t nyomva tartva életerőt és ruhaenergiát kapsz, H bemondja az eredményt."
+		"hint1"			"A cél: Ereszkedj le a lifthez."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"charger"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_rollermine_gomb"
+		"title"			"Engedd ki a gördülő aknákat"
+		"instruction"	"A járdán lévő kapcsolópanelt használd E-vel. Gördülő aknák esnek le: lépj hátra, és egyet húzz magadhoz a gravitációs fegyver jobb gombjával, a többit hagyd leesni."
+		"hint1"			"A cél: Engedd ki a gördülő aknákat."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"use"
+		"target_class"	"func_button"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_rollermine_fog"
+		"title"			"Vidd a gördülő aknát Alyxhoz"
+		"instruction"	"Tartsd meg a gördülő aknát, menj vissza a lifthez, utazz fel Alyxhoz, és tartsd felé az aknát. Alyx átprogramozza; dobd át az erőtéren, várj, amíg felrobban és a stalkerek útja szabaddá válik."
+		"hint1"			"A cél: Vidd a gördülő aknát Alyxhoz."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"npc_rollermine"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_stalker_szoba"
+		"title"			"Át a stalkerek szobáján"
+		"instruction"	"Menj át a stalkerek szobáján, guggolva bújj át a lezuhant törmelék alatt, és kövesd Alyxot a lépcsőkön."
+		"hint1"			"A cél: Át a stalkerek szobáján."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_energia_hid"
+		"title"			"Át az energia-hídon"
+		"instruction"	"Energia-híd következik, mellette instabil szerkezet. Várd meg, amíg elcsendesedik, majd sprintelve fuss át. B várakozást és sprintet próbál."
+		"hint1"			"A cél: Át az energia-hídon."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"exit"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_01_szuper_gravgun"
+		"title"			"A gravitációs fegyver feltöltődik"
+		"instruction"	"Kövesd Alyxot a fegyverelkobzó szobákba. A működő szobában a gravitációs fegyvered szuperfeltöltést kap: ettől ellenségeket is magadhoz húzhatsz és eldobhatsz. Várj Alyxra, ő nyitja az utat."
+		"hint1"			"A cél: A gravitációs fegyver feltöltődik."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+}

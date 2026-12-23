@@ -1,0 +1,35 @@
+// Episode One jelenetleírások: ep1_citadel_04 (0.11.0)
+"scenes"
+{
+	"map"		"ep1_citadel_04"
+	"title"		"ep1_citadel_04 jelenetei"
+
+	"scene"
+	{
+		"id"			"citadel04_vonat"
+		"title"			"Menekülés vonattal"
+		"description"	"Alyx vonatkocsit nyit, beszálltok, a vonat kisiklik."
+		"speakers"		"Alyx"
+		"dialogue"		"Alyx vonatkocsit nyit, beszálltok, a vonat kisiklik."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"alyx"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"citadel04_kapszula"
+		"title"			"Kapszula Alyxon"
+		"description"	"Stalker-kapszula esik Alyxra a ferde kocsiban, le kell húznod róla."
+		"speakers"		"Alyx"
+		"dialogue"		"Stalker-kapszula esik Alyxra a ferde kocsiban, le kell húznod róla."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"alyx"
+		"major"			"1"
+	}
+
+}

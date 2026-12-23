@@ -686,3 +686,18 @@ python3 tests/test_scene_format.py
 - Játékfájlokat (pálya, modell, hang, felirat) a csomag nem tartalmaz;
   azokat futásidőben a saját Steam-telepítésedből mountolja a motor.
 - A mod singleplayer, csak a saját játékodban működik.
+
+
+## Episode One sprint (0.11.0)
+
+Episode One küldetés- és jelenetadat az első Zombine-támadásig:
+`ep1_citadel_00`, `01`, `02`, `02b`, `03`, `04` és `ep1_c17_00`
+a vonatüveg mögötti gránátos Zombine-ig. Nyitójelenet alatt nincs
+vezetés; a jelenet végén a mod bemondja, hogy az irányítás újra a
+játékosnál van. Dogtól gravitációs fegyver, deszkák/rámpa, párkány,
+autó, furgon, erőterek, gördülő aknák, energia-hidak/gömbök, liftek,
+zuhanó törmelék, mag, vonat és sötét alagutak támpontokkal,
+akadályfigyelmeztetésekkel és B rész-lépésekkel. Kézi G/B/V/O/E az
+alap, automission opcionális. Zombine- és élőgránát-figyelmeztetés
+külön bemondással. Játékbeli teszt nélkül nem állítjuk, hogy
+végigjátszható.

@@ -1,0 +1,21 @@
+// Episode One jelenetleírások: ep1_citadel_02b (0.11.0)
+"scenes"
+{
+	"map"		"ep1_citadel_02b"
+	"title"		"ep1_citadel_02b jelenetei"
+
+	"scene"
+	{
+		"id"			"citadel02b_lift"
+		"title"			"Lift és zuhanó törmelék"
+		"description"	"Liften ereszkedsz le, törmelék zuhan rád, energia-gömbökkel indítod újra a liftet."
+		"speakers"		"Alyx"
+		"dialogue"		"Liften ereszkedsz le, törmelék zuhan rád, energia-gömbökkel indítod újra a liftet."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"alyx"
+		"major"			"1"
+	}
+
+}

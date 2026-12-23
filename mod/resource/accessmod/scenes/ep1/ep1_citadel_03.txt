@@ -1,0 +1,35 @@
+// Episode One jelenetleírások: ep1_citadel_03 (0.11.0)
+"scenes"
+{
+	"map"		"ep1_citadel_03"
+	"title"		"ep1_citadel_03 jelenetei"
+
+	"scene"
+	{
+		"id"			"citadel03_mag"
+		"title"			"A mag stabilizálása"
+		"description"	"Alyx liftet nyit a maghoz, stalkerek és katonák között fékezed le a reaktormagot."
+		"speakers"		"Alyx"
+		"dialogue"		"Alyx liftet nyit a maghoz, stalkerek és katonák között fékezed le a reaktormagot."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"alyx"
+		"major"			"1"
+	}
+
+	"scene"
+	{
+		"id"			"citadel03_alyx_ujra"
+		"title"			"Újra Alyxszal"
+		"description"	"A mag lefékezése után Alyxszal újra együtt menekültök."
+		"speakers"		"Alyx"
+		"dialogue"		"A mag lefékezése után Alyxszal újra együtt menekültök."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"alyx"
+		"major"			"1"
+	}
+
+}

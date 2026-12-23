@@ -35,7 +35,12 @@ namespace AccessModAction
 		PHASE_DROP,        // tárgy elengedése (E)
 		PHASE_PULL,        // gravity gun: tárgy magadhoz húzása
 		PHASE_WAIT,        // várakozás (jelenet, ajtónyitás)
-		PHASE_ANNOUNCE     // csak bemondás
+		PHASE_ANNOUNCE,    // csak bemondás
+		PHASE_PUSH,        // gravity gun: tolás/lövés (bal gomb)
+		PHASE_CROUCH_FORWARD, // guggolva előre
+		PHASE_BACK,        // hátrálás
+		PHASE_SPRINT_FORWARD, // sprint előre
+		PHASE_FLASHLIGHT   // zseblámpa kapcsolása
 	};
 
 	struct Phase
@@ -91,9 +96,315 @@ namespace AccessModAction
 		return p;
 	}
 
+	// Episode One szkriptelt sorok (0.11.0): támpontok, akadály-
+	// figyelmeztetések és helyreállítás minden lépésnél. A sorok
+	// entitásosztály-célokra vezetnek; koordináta csak játékbeli
+	// naplóból kerülhet be, kitalált koordináta nincs.
+	inline bool Ep1ScriptedForStep( const std::string &stepId, Sequence &out )
+	{
+		if ( stepId.compare( 0, 4, "ep1_" ) != 0 )
+			return false;
+		out.scripted = true;
+		// Rövidítések a fázisokhoz.
+		#define EP1_NAV(cls,txt) out.phases.push_back( Nav( cls, txt ) )
+		#define EP1_PH(kind,txt,dur) out.phases.push_back( Phase( kind, txt, dur ) )
+		#define EP1_ANN(txt) EP1_PH( PHASE_ANNOUNCE, txt, 2.2 )
+		#define EP1_DONE(title) { out.titleHu = title; return true; }
+		if ( stepId == "ep1_00_ebredes" ) {
+			EP1_ANN( "Jelenet: Dog és Alyx ásnak ki a romok alól. Nincs vezetés és nincs teendőd: hallgasd végig. A mod bemondja, amikor az irányítás újra nálad van." );
+			EP1_PH( PHASE_WAIT, "Várunk a mentőjelenet végére. B billentyűvel továbbléphetsz, ha Alyx már szól, hogy kövesd.", 25.0 );
+			EP1_NAV( "npc_alyx", "Támpont: Alyx. Hozzá vezetlek, Dog is a közelben van. V szkenner bemondja a helyzetüket." );
+			EP1_DONE( "Ébredés a romok alatt" );
+		}
+		if ( stepId == "ep1_00_gravgun" ) {
+			EP1_NAV( "npc_dog", "Támpont: Dog, kezében a gravitációs fegyverrel. Hozzá vezetlek." );
+			EP1_PH( PHASE_USE, "Vedd át a gravitációs fegyvert Dogtól E-vel.", 0.8 );
+			EP1_ANN( "Ha nálad van, F6 bemondja fegyverként. Ha nem, B újrapróbálja, V szkenner megmutatja Dog és Alyx helyét." );
+			EP1_DONE( "Vedd át a gravitációs fegyvert" );
+		}
+		if ( stepId == "ep1_00_deszkak" ) {
+			EP1_ANN( "Akadály: fémrámpát tartó deszkák Alyx párkánya mellett. A gravitációs fegyver jobb gombja húz." );
+			EP1_NAV( "movable", "A deszkákhoz, mozgatható tárgyhoz vezetlek." );
+			EP1_PH( PHASE_PULL, "Deszka lehúzása jobb gombbal. Ismételd B-vel, amíg mind leesik és a rámpa lecsapódik.", 2.5 );
+			EP1_PH( PHASE_PULL, "Következő deszka húzása.", 2.5 );
+			EP1_ANN( "Ha a rámpa leesett, a következő lépés felvezet Alyxhoz. Ha nem, O akadályt mond, B újra húz." );
+			EP1_DONE( "Húzd le a deszkákat" );
+		}
+		if ( stepId == "ep1_00_rampa" ) {
+			EP1_NAV( "npc_alyx", "Fel a leesett fémrámpán Alyxhoz vezetlek. Támpont: Alyx a rádiónál." );
+			EP1_PH( PHASE_WAIT, "Várunk, amíg Alyx rádiózik és Dog utat nyit. Maradj Alyx mellett.", 15.0 );
+			EP1_DONE( "Menj fel Alyxhoz" );
+		}
+		if ( stepId == "ep1_00_parkany" ) {
+			EP1_ANN( "Veszély: keskeny párkány, szakadék és lezuhanó törmelék. Lassan, guggolva haladunk." );
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva át a lezuhant repülőgép alatt.", 3.0 );
+			EP1_PH( PHASE_JUMP_DOWN, "Leereszkedés az alsó párkányra.", 0.9 );
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva a cső alatt. Várd meg a lezuhanó törmeléket.", 3.0 );
+			EP1_PH( PHASE_JUMP_FORWARD, "Ugrás át a párkány résén. Szakadék van alattad.", 0.9 );
+			EP1_NAV( "movable", "Az utat elzáró autóhoz vezetlek." );
+			EP1_PH( PHASE_PUSH, "Autó ellökése a gravitációs fegyver bal gombjával.", 0.6 );
+			EP1_ANN( "Ha elakadtál: O akadály, V környezet, B újrapróbálja a rész-lépést. Ne ugorj vakon a szakadékba." );
+			EP1_DONE( "Át a keskeny párkányon" );
+		}
+		if ( stepId == "ep1_00_van" ) {
+			EP1_NAV( "vehicle", "Támpont: Dog által ledobott furgon. Az utasülés ajtajához vezetlek." );
+			EP1_PH( PHASE_USE, "Szállj be a furgonba E-vel.", 0.8 );
+			EP1_PH( PHASE_WAIT, "Várunk Alyxra, majd Dog átdobja a furgont a szakadék fölött. Ne szállj ki közben.", 20.0 );
+			EP1_DONE( "Szállj be a furgonba" );
+		}
+		if ( stepId == "ep1_00_kiszallas" ) {
+			EP1_PH( PHASE_USE, "Szállj ki a furgonból E-vel.", 0.8 );
+			EP1_PH( PHASE_WAIT, "Várunk, amíg a furgon lezuhan a szakadékba.", 4.0 );
+			EP1_NAV( "npc_alyx", "Alyx után a folyosóra vezetlek. Támpont: tűz és rövid híd, óvatosan." );
+			EP1_DONE( "Szállj ki a furgonból" );
+		}
+		if ( stepId == "ep1_01_ablak" ) {
+			EP1_ANN( "Támpont: átlátszó üvegjárda, balra korlát. Akadály: szakadék a korlát mögött." );
+			EP1_NAV( "exit", "A korláthoz, a kijárat felé vezetlek." );
+			EP1_PH( PHASE_JUMP_FORWARD, "Ugrás át a korláton az alsó szintre.", 0.9 );
+			EP1_NAV( "npc_alyx", "Várj Alyxra, hozzá vezetlek." );
+			EP1_DONE( "Ugorj át a korláton" );
+		}
+		if ( stepId == "ep1_01_eroer" ) {
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek a konzolhoz. Veszély: nagy erőtér, ne menj bele." );
+			EP1_PH( PHASE_WAIT, "Várunk, amíg Alyx leengedi a kis erőteret.", 12.0 );
+			EP1_DONE( "Alyx kinyitja az erőteret" );
+		}
+		if ( stepId == "ep1_01_lift_le" ) {
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva a leszakadás széléhez.", 2.5 );
+			EP1_PH( PHASE_JUMP_DOWN, "Leereszkedés az átlátszó liftre. Sérülhetsz, de túléled.", 0.9 );
+			EP1_NAV( "movable", "A liften lévő fémtörmelékhez vezetlek." );
+			EP1_PH( PHASE_PULL, "Törmelék lehúzása a liftről jobb gombbal, majd dobd el bal gombbal.", 2.0 );
+			EP1_PH( PHASE_PUSH, "Törmelék eldobása.", 0.6 );
+			EP1_NAV( "charger", "Támpont: fali töltőállomás. Hozzá vezetlek." );
+			EP1_PH( PHASE_USE, "Töltőállomás használata: E-t nyomva tartva töltődsz, H bemondja az eredményt.", 2.0 );
+			EP1_DONE( "Ereszkedj le a lifthez" );
+		}
+		if ( stepId == "ep1_01_rollermine_gomb" ) {
+			EP1_NAV( "func_button", "A kapcsolópanelhez vezetlek a járda végén." );
+			EP1_PH( PHASE_USE, "Kapcsoló használata E-vel: gördülő aknák esnek le.", 0.8 );
+			EP1_PH( PHASE_BACK, "Hátrálj a korlát mögé, az aknák veszélyesek.", 1.5 );
+			EP1_NAV( "npc_rollermine", "Egy gördülő aknához vezetlek. Veszély: robbanhat." );
+			EP1_PH( PHASE_PULL, "Gördülő akna magadhoz húzása jobb gombbal. Tartsd meg, ne dobd el.", 2.5 );
+			EP1_DONE( "Engedd ki a gördülő aknákat" );
+		}
+		if ( stepId == "ep1_01_rollermine_fog" ) {
+			EP1_NAV( "exit", "Vissza a lifthez vezetlek a gördülő aknával." );
+			EP1_PH( PHASE_WAIT, "Liftutazás fel Alyxhoz. Tartsd az aknát.", 10.0 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek: tartsd felé az aknát átprogramozásra." );
+			EP1_PH( PHASE_WAIT, "Várunk, amíg Alyx átprogramozza az aknát.", 8.0 );
+			EP1_PH( PHASE_PUSH, "Dobd át az aknát az erőtéren bal gombbal.", 0.6 );
+			EP1_PH( PHASE_WAIT, "Várunk a robbanásra és az erőtér leengedésére. Maradj távol.", 8.0 );
+			EP1_DONE( "Vidd a gördülő aknát Alyxhoz" );
+		}
+		if ( stepId == "ep1_01_stalker_szoba" ) {
+			EP1_NAV( "npc_alyx", "Át a stalkerek szobáján Alyx után vezetlek." );
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva át a lezuhant törmelék alatt.", 3.0 );
+			EP1_NAV( "exit", "Fel a lépcsőkön a kijárat felé vezetlek." );
+			EP1_DONE( "Át a stalkerek szobáján" );
+		}
+		if ( stepId == "ep1_01_energia_hid" ) {
+			EP1_ANN( "Veszély: energia-híd és instabil szerkezet mellette. Csak csendes időszakban sprintelünk." );
+			EP1_PH( PHASE_WAIT, "Várunk, amíg az instabil szerkezet elcsendesedik.", 6.0 );
+			EP1_PH( PHASE_SPRINT_FORWARD, "Sprint át az energia-hídon.", 3.0 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek a híd túloldalán." );
+			EP1_DONE( "Át az energia-hídon" );
+		}
+		if ( stepId == "ep1_01_szuper_gravgun" ) {
+			EP1_NAV( "npc_alyx", "Alyx után a fegyverelkobzó szobákba vezetlek." );
+			EP1_PH( PHASE_WAIT, "Várunk: a gravitációs fegyver szuperfeltöltést kap. Ettől ellenséget is húzhatsz és dobhatsz.", 12.0 );
+			EP1_NAV( "exit", "A következő pályaszakasz felé vezetlek Alyx után." );
+			EP1_DONE( "A gravitációs fegyver feltöltődik" );
+		}
+		// Energia-gömbös hidak és mag: közös minta.
+		if ( stepId == "ep1_02_elso_hid" || stepId == "ep1_02_masodik_hid" ||
+			stepId == "ep1_02_harmadik_hid" || stepId == "ep1_03_hidak" ||
+			stepId == "ep1_03_mag_leallitas" ) {
+			EP1_ANN( "Támpont: energiavezeték és piros fényű tápegység. Veszély: szakadék, katonák, gránátok." );
+			EP1_NAV( "energy_orb", "Energia-gömbhöz vezetlek a vezetékben." );
+			EP1_PH( PHASE_PULL, "Energia-gömb kihúzása jobb gombbal.", 2.0 );
+			EP1_ANN( "Most a tápegység felé fordulj: V szkenner és O akadály segít. Üveg mögötti tápegységbe pattintva kell lőni." );
+			EP1_PH( PHASE_PUSH, "Energia-gömb kilövése a tápegységbe bal gombbal. Ha mellé megy, B újra húz és lő.", 0.6 );
+			EP1_PH( PHASE_PULL, "Újabb energia-gömb húzása, ha második tápegység is kell.", 2.0 );
+			EP1_PH( PHASE_PUSH, "Második gömb kilövése.", 0.6 );
+			EP1_ANN( "Harcban T célpont, K harcsegítség. Gránátfigyelmeztetésnél azonnal hátrálj." );
+			EP1_DONE( "Energia-gömb és híd" );
+		}
+		if ( stepId == "ep1_02_katonak" || stepId == "ep1_03_bejarat_harc" ||
+			stepId == "ep1_03_vezerlo1" || stepId == "ep1_03_vezerlo2" ||
+			stepId == "ep1_03_elitek" ) {
+			EP1_ANN( "Harc: katonák támadnak. Alyx fedez. T célpontot rögzít, K harcsegítség, H életerő. Gránátnál hátrálj." );
+			EP1_NAV( "charger", "Ha sérültél, töltőállomáshoz vezetlek; ha nincs, B továbblép." );
+			EP1_PH( PHASE_USE, "Töltőállomás használata E-t nyomva tartva.", 2.0 );
+			EP1_DONE( "Harc katonákkal" );
+		}
+		if ( stepId == "ep1_02_parkany" ) {
+			EP1_PH( PHASE_JUMP_FORWARD, "Ugrás át a párkány résén. Szakadék alattad.", 0.9 );
+			EP1_PH( PHASE_WAIT, "Várunk fedezékben a lezuhanó szállítóhajóra.", 8.0 );
+			EP1_NAV( "npc_alyx", "A zárt ajtóhoz vezetlek, Alyx kinyitja." );
+			EP1_PH( PHASE_WAIT, "Várunk Alyx ajtónyitására.", 8.0 );
+			EP1_DONE( "Párkány és lezuhant szállítóhajó" );
+		}
+		if ( stepId == "ep1_02b_lift_inditas" || stepId == "ep1_02b_masodik_allomas" ||
+			stepId == "ep1_02b_harmadik_allomas" ) {
+			EP1_ANN( "Támpont: lift, energiavezeték, tápegység. Akadály lehet konzol, monitor vagy üvegfal." );
+			EP1_NAV( "movable", "Az utat elzáró konzolhoz vagy monitorhoz vezetlek, ha van." );
+			EP1_PH( PHASE_PULL, "Akadály lehúzása jobb gombbal.", 2.0 );
+			EP1_NAV( "energy_orb", "Energia-gömbhöz vezetlek." );
+			EP1_PH( PHASE_PULL, "Energia-gömb kihúzása jobb gombbal.", 2.0 );
+			EP1_PH( PHASE_PUSH, "Gömb kilövése a tápegységbe, üveg esetén pattintva. B újrapróbálja.", 0.6 );
+			EP1_ANN( "Stalker esetén gömbökkel lődd, T célpontot rögzít." );
+			EP1_DONE( "Lift indítása energia-gömbbel" );
+		}
+		if ( stepId == "ep1_02b_tormelek" ) {
+			EP1_ANN( "Veszély: nagy törmelék zuhan a liftre felülről. Nézz fel, húzd magadhoz, dobd el oldalra." );
+			EP1_NAV( "movable", "A zuhanó törmelékhez vezetlek." );
+			EP1_PH( PHASE_PULL, "Törmelék magadhoz húzása jobb gombbal.", 2.0 );
+			EP1_PH( PHASE_PUSH, "Törmelék eldobása oldalra bal gombbal.", 0.6 );
+			EP1_PH( PHASE_PULL, "Következő törmelék húzása.", 2.0 );
+			EP1_PH( PHASE_PUSH, "Következő törmelék eldobása.", 0.6 );
+			EP1_DONE( "Védd a liftet a törmeléktől" );
+		}
+		if ( stepId == "ep1_02b_kiszallas" ) {
+			EP1_PH( PHASE_WAIT, "Várunk Alyx jelzésére és a lift megállására.", 8.0 );
+			EP1_PH( PHASE_SPRINT_FORWARD, "Sprint ki a rövid járdára, törmelék veszélye miatt.", 3.0 );
+			EP1_NAV( "npc_alyx", "Alyx után a fehér jelű falhoz vezetlek." );
+			EP1_DONE( "Szállj ki a liftből" );
+		}
+		if ( stepId == "ep1_03_lift_alyx" || stepId == "ep1_03_alyx_ujra" ||
+			stepId == "ep1_03_lift_le" ) {
+			EP1_NAV( "charger", "Töltőállomáshoz vezetlek, ha a közelben van." );
+			EP1_PH( PHASE_USE, "Töltés E-t nyomva tartva, H ellenőrzi.", 2.0 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek, ő nyitja az ajtót vagy liftet." );
+			EP1_PH( PHASE_WAIT, "Várunk Alyxra és a liftre.", 12.0 );
+			EP1_DONE( "Alyxszal tovább" );
+		}
+		if ( stepId == "ep1_03_stalkerek" ) {
+			EP1_ANN( "Harc: két stalker a mag körül. Lézerük veszélyes. Energia-gömbbel lőj, vagy húzd magadhoz őket." );
+			EP1_NAV( "energy_orb", "Energia-gömbhöz vezetlek." );
+			EP1_PH( PHASE_PULL, "Energia-gömb kihúzása.", 2.0 );
+			EP1_PH( PHASE_PUSH, "Gömb kilövése a stalker felé. T célpontot rögzít.", 0.6 );
+			EP1_DONE( "Stalkerek a mag körül" );
+		}
+		if ( stepId == "ep1_03_panel_akna" || stepId == "ep1_03_panel_akna2" ) {
+			EP1_NAV( "movable", "A falnyílást fedő fémlemezhez vezetlek." );
+			EP1_PH( PHASE_PULL, "Fémlemez lehúzása jobb gombbal, tartsd pajzsként magad előtt.", 2.0 );
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva át a nyíláson és le az aknában, a lemez véd.", 4.0 );
+			EP1_PH( PHASE_JUMP_DOWN, "Leereszkedés az akna végén.", 0.9 );
+			EP1_ANN( "Ha a lemez elakadt: B újra húz, O akadályt mond." );
+			EP1_DONE( "Fémlemez pajzsként" );
+		}
+		if ( stepId == "ep1_03_forgo_karok" ) {
+			EP1_ANN( "Veszély: forgó karok a mag körül, szakadék alattad. Időzítés kell." );
+			EP1_NAV( "exit", "A korláthoz, a kijárat felé vezetlek." );
+			EP1_PH( PHASE_JUMP_FORWARD, "Ugrás a korlátra, majd a forgó karra, amikor alá kerül.", 0.9 );
+			EP1_PH( PHASE_WAIT, "Utazás a forgó karon. Ne mozogj feleslegesen.", 8.0 );
+			EP1_PH( PHASE_JUMP_FORWARD, "Ugrás át a túloldali platformra.", 0.9 );
+			EP1_DONE( "Át a forgó karokon" );
+		}
+		if ( stepId == "ep1_04_menekules" ) {
+			EP1_PH( PHASE_SPRINT_FORWARD, "Sprint a folyosón át az ajtón.", 3.0 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek a sarokba, ő bezárja az ajtót." );
+			EP1_DONE( "Menekülés a folyosón" );
+		}
+		if ( stepId == "ep1_04_rollerminek" ) {
+			EP1_ANN( "Veszély: gördülő aknák és katonák. Alyx átprogramozza az aknákat." );
+			EP1_NAV( "npc_rollermine", "Gördülő aknához vezetlek." );
+			EP1_PH( PHASE_PULL, "Akna magadhoz húzása jobb gombbal.", 2.0 );
+			EP1_NAV( "npc_alyx", "Alyx felé tartva hozzá vezetlek átprogramozásra." );
+			EP1_PH( PHASE_WAIT, "Várunk átprogramozásra, majd tedd le az aknát.", 8.0 );
+			EP1_PH( PHASE_DROP, "Akna letétele.", 0.6 );
+			EP1_PH( PHASE_WAIT, "Várunk fedezékben a robbanásokra.", 10.0 );
+			EP1_DONE( "Gördülő aknák átprogramozása" );
+		}
+		if ( stepId == "ep1_04_vonat" ) {
+			EP1_NAV( "train", "Támpont: Alyx által kinyitott vonatkocsi. Ajtajához vezetlek." );
+			EP1_PH( PHASE_USE, "Szállj fel a vonatra E-vel, menj a kocsi végébe Alyxhoz.", 0.8 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek a kocsiban." );
+			EP1_PH( PHASE_WAIT, "Várunk: a vonat elindul, majd kisiklik. Kapaszkodj, ne szállj ki.", 25.0 );
+			EP1_DONE( "Szállj fel a vonatra" );
+		}
+		if ( stepId == "ep1_04_alyx_kiszabaditas" ) {
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva hátra a ferde kocsiban Alyx felé.", 3.0 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek, kapszula van rajta." );
+			EP1_PH( PHASE_PULL, "Stalker-kapszula lehúzása Alyxról jobb gombbal.", 2.5 );
+			EP1_PH( PHASE_PUSH, "Ajtó kilökése bal gombbal.", 0.6 );
+			EP1_PH( PHASE_JUMP_DOWN, "Leereszkedés a kocsiból.", 0.9 );
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva át a törmelék lyukán.", 3.0 );
+			EP1_DONE( "Szabadítsd ki Alyxot" );
+		}
+		if ( stepId == "ep1_c17_eroer" ) {
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek az erőterhez. Veszély: erőtér, ne menj bele." );
+			EP1_PH( PHASE_WAIT, "Várunk, amíg Alyx leengedi az erőteret.", 10.0 );
+			EP1_DONE( "Alyx leengedi az erőteret" );
+		}
+		if ( stepId == "ep1_c17_zombik1" || stepId == "ep1_c17_sotet_alagut" ) {
+			EP1_PH( PHASE_FLASHLIGHT, "Zseblámpa bekapcsolása. Világíts a zombikra, Alyx lelövi őket.", 0.8 );
+			EP1_ANN( "Harc sötétben: T célpont, K harcsegítség, H életerő. A zseblámpa energiája fogy, időnként kapcsold ki F-fel." );
+			EP1_NAV( "npc_alyx", "Alyx közelében maradva vezetlek tovább." );
+			EP1_DONE( "Zombik sötétben" );
+		}
+		if ( stepId == "ep1_c17_hopperek" ) {
+			EP1_ANN( "Veszély: hopper aknák robbannak, ha közel mész. Gravitációs fegyverrel húzd el őket." );
+			EP1_NAV( "npc_mine", "Hopper aknához vezetlek óvatosan." );
+			EP1_PH( PHASE_PULL, "Hopper akna magadhoz húzása jobb gombbal.", 2.0 );
+			EP1_PH( PHASE_DROP, "Akna letétele biztonságos helyen.", 0.6 );
+			EP1_DONE( "Hopper aknák" );
+		}
+		if ( stepId == "ep1_c17_szellozo" ) {
+			EP1_NAV( "movable", "A szellőzőrácshoz és hordóhoz vezetlek." );
+			EP1_PH( PHASE_PULL, "Rács lehúzása jobb gombbal.", 2.0 );
+			EP1_PH( PHASE_CROUCH_FORWARD, "Guggolva be a szellőzőaknába és előre.", 4.0 );
+			EP1_NAV( "ladder", "A fokokhoz, létrához vezetlek." );
+			EP1_PH( PHASE_CLIMB, "Mászás fel a fokokon.", 3.0 );
+			EP1_PH( PHASE_JUMP_DOWN, "Leereszkedés a túloldalon. Fejrágó lehet lent.", 0.9 );
+			EP1_DONE( "Szellőzőakna" );
+		}
+		if ( stepId == "ep1_c17_fegyverek" ) {
+			EP1_NAV( "weapon_pistol", "Támpont: kerítés mögötti pisztoly és sörétes puska. Hozzájuk vezetlek." );
+			EP1_PH( PHASE_PULL, "Fegyver kihúzása a kerítésen át jobb gombbal.", 2.0 );
+			EP1_PH( PHASE_USE, "Fegyver felvétele E-vel.", 0.8 );
+			EP1_NAV( "weapon_shotgun", "A sörétes puskához vezetlek." );
+			EP1_PH( PHASE_PULL, "Sörétes puska kihúzása jobb gombbal.", 2.0 );
+			EP1_PH( PHASE_USE, "Sörétes puska felvétele E-vel.", 0.8 );
+			EP1_DONE( "Pisztoly és sörétes puska" );
+		}
+		if ( stepId == "ep1_c17_lakat" ) {
+			EP1_ANN( "Akadály: lakat a kerítésajtón. Gravitációs fegyverrel nem nyitható, pisztollyal kell lelőni." );
+			EP1_NAV( "movable", "A lakatos ajtóhoz vezetlek." );
+			EP1_ANN( "T célpontot rögzít, ha ellenség van; a lakatra a szkenner és O segít célozni." );
+			EP1_PH( PHASE_PUSH, "Lövés a lakatra bal gombbal. Ha nem esik le, B újra lő.", 0.6 );
+			EP1_PH( PHASE_USE, "Ajtó kinyitása E-vel.", 0.8 );
+			EP1_DONE( "Lődd le a lakatot" );
+		}
+		if ( stepId == "ep1_c17_panel" ) {
+			EP1_NAV( "func_button", "Az elektromos panelhez vezetlek a falon." );
+			EP1_PH( PHASE_USE, "Panel használata E-vel: ajtók nyílnak, Alyx bejön.", 0.8 );
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek, újra együtt vagytok." );
+			EP1_DONE( "Engedd be Alyxot" );
+		}
+		if ( stepId == "ep1_c17_vonat_zombine" ) {
+			EP1_PH( PHASE_FLASHLIGHT, "Zseblámpa bekapcsolása a vonatkocsiban.", 0.8 );
+			EP1_NAV( "npc_zombine", "Támpont: üvegfal mögötti Zombine a következő kocsiban. Óvatosan közelítek vele." );
+			EP1_ANN( "Vigyázz: a Zombine élő gránátot vesz elő és az üveghez rohan. Azonnal hátrálj!" );
+			EP1_PH( PHASE_BACK, "Hátrálás a kocsi bejáratához, távol a gránáttól.", 2.5 );
+			EP1_PH( PHASE_WAIT, "Várunk a gránát robbanására és az üveg betörésére. A mod külön gránátfigyelmeztetést mond.", 8.0 );
+			EP1_ANN( "Elérted az első Zombine-támadást. A sprint célja teljesült; továbbmenni csak a teszt után érdemes." );
+			EP1_DONE( "Az első Zombine" );
+		}
+		#undef EP1_NAV
+		#undef EP1_PH
+		#undef EP1_ANN
+		#undef EP1_DONE
+		out.scripted = false;
+		return false;
+	}
+
 	// Szkriptelt sorok a HL2 nyitó szakasz lépéseihez, lépés-id alapján.
 	inline bool ScriptedForStep( const std::string &stepId, Sequence &out )
 	{
+		if ( Ep1ScriptedForStep( stepId, out ) )
+			return true;
 		out.scripted = true;
 		// Vasútállomás-kijutás rögzített célokkal (0.9.9). A
 		// koordináták a felhasználói naplók entitás- és

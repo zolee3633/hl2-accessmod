@@ -35,10 +35,10 @@
 ;
 ; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
 ; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
-;   ISCC.exe /DMyAppVersion=0.10.3 installer\accessmod.iss
+;   ISCC.exe /DMyAppVersion=0.11.0 installer\accessmod.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.10.3"
+  #define MyAppVersion "0.11.0"
 #endif
 #define MyAppName "Half-Life 2 - AccessMod"
 #define MyAppPublisher "AccessMod projekt"
@@ -61,7 +61,7 @@ SolidCompression=yes
 WizardStyle=modern
 ; A mod mappa neve rögzített, a telepítő nem tesz hozzá verzió-almappát.
 DirExistsWarning=no
-; 0.10.3: ha a jatek fut frissiteskor, a DLL-ek zaroltak lehetnek.
+; 0.11.0: ha a jatek fut frissiteskor, a DLL-ek zaroltak lehetnek.
 ; Kerjuk az alkalmazasok bezarasat, es zarolt fajl eseten
 ; ujrainditas utani csere tortenjen, ne maradjon vegyes DLL-keszlet.
 CloseApplications=yes
@@ -601,7 +601,7 @@ end;
   a biztonsági mentésből pótoljuk. A mentés maga megmarad
   visszaálláshoz. }
 
-{ 0.10.3: telepitesi diagnosztika NVDA-val felolvashato txt-be.
+{ 0.11.0: telepitesi diagnosztika NVDA-val felolvashato txt-be.
   Ha a jatek log nelkul lep ki, ez a fajl mutatja, hova telepult a mod,
   megvannak-e a DLL-ek, mekkorak es mi az MD5-uk, es honnan indulna. }
 procedure WriteInstallDiagnostic(AppDir: String);
@@ -670,7 +670,7 @@ begin
   begin
     AppDir := ExpandConstant('{app}');
     WriteInstallDiagnostic(AppDir);
-    { 0.10.3: kulcsfajlok ellenorzese telepites utan. }
+    { 0.11.0: kulcsfajlok ellenorzese telepites utan. }
     if (not FileExists(AppDir + '\bin\client.dll')) or
        (not FileExists(AppDir + '\bin\server.dll')) or
        (not FileExists(AppDir + '\bin\Tolk.dll')) or

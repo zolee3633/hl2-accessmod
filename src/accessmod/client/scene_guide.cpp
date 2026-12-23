@@ -244,7 +244,7 @@ static std::string ComposeStartText( const SceneEntry *entry,
 
 static std::string ComposeEndText( const SceneEntry *entry, bool canceled )
 {
-	std::string text = canceled ? "Jelenet megszakadt." : "Jelenet vége.";
+	std::string text = canceled ? "Jelenet megszakadt. Az irányítás újra nálad van." : "Jelenet vége. Az irányítás újra nálad van, az odavezetés folytatható G vagy B billentyűvel.";
 	if ( entry && !entry->after.empty() )
 	{
 		text += " Új feladat: " + entry->after;

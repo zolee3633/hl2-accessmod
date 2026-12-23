@@ -1,0 +1,74 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_citadel_02b (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
+"mission"
+{
+	"map"		"ep1_citadel_02b"
+	"title"		"Undue Alarm - lift és törmelék"
+
+	"step"
+	{
+		"id"			"ep1_02b_lift_inditas"
+		"title"			"Indítsd el a liftet"
+		"instruction"	"Szállj fel a liftre. Húzz energia-gömböt a vezetékből, és lődd a tápegységbe: a lift elindul lefelé."
+		"hint1"			"A cél: Indítsd el a liftet."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"energy_orb"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02b_tormelek"
+		"title"			"Védd a liftet a törmeléktől"
+		"instruction"	"Nagy törmelékdarabok zuhannak a liftre. Nézz fel, húzd magadhoz mindegyiket a jobb gombbal, majd dobd el oldalra a bal gombbal, mielőtt eltalálná a liftet. B húzást és dobást próbál, de a célzást T és a szkenner segíti."
+		"hint1"			"A cél: Védd a liftet a törmeléktől."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"movable"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02b_masodik_allomas"
+		"title"			"Második megálló: gömb üveg mögé"
+		"instruction"	"A lift megáll. Húzd el a konzolt és monitort az ajtóból, majd pattints energia-gömböt az ajtón át az üvegfal mögötti tápegységbe. Újabb törmelék jön: védd a liftet."
+		"hint1"			"A cél: Második megálló: gömb üveg mögé."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"energy_orb"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02b_harmadik_allomas"
+		"title"			"Harmadik megálló: stalker"
+		"instruction"	"Tisztítsd el a konzolokat a tápegység elől, töltsd fel gömbbel. Egy stalker jelenik meg és kilövi a gömböt: lőj rá energia-gömböket, majd újra töltsd fel a tápegységet."
+		"hint1"			"A cél: Harmadik megálló: stalker."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_stalker"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02b_kiszallas"
+		"title"			"Szállj ki a liftből"
+		"instruction"	"Amikor Alyx szól, hogy megállót lát lent, készülj: a lift megállásakor sprintelve fuss ki a rövid járdára, nehogy a törmelék összenyomjon. Kövesd Alyxot a fehér jelű falig."
+		"hint1"			"A cél: Szállj ki a liftből."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"goto"
+		"target_class"	"exit"
+		"combat"		"0"
+	}
+
+}

@@ -1,0 +1,126 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_c17_00 (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
+"mission"
+{
+	"map"		"ep1_c17_00"
+	"title"		"Lowlife - sötét alagutak és az első Zombine"
+
+	"step"
+	{
+		"id"			"ep1_c17_eroer"
+		"title"			"Alyx leengedi az erőteret"
+		"instruction"	"Várj Alyxra az erőtérnél, ő leengedi. Fordulj jobbra, és kövesd a széles alagút felé."
+		"hint1"			"A cél: Alyx leengedi az erőteret."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_zombik1"
+		"title"			"Zombik az alagútban"
+		"instruction"	"Sötét van: kapcsold be a zseblámpát F-fel, és világíts a zombikra és fejrágókra, Alyx lelövi őket. B zseblámpát kapcsol és Alyxot követi. T célpontot rögzít."
+		"hint1"			"A cél: Zombik az alagútban."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_zombie"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_hopperek"
+		"title"			"Hopper aknák"
+		"instruction"	"A pillérnél zombi ébred, hopper aknák vannak körülötte. Húzd magadhoz az aknákat a gravitációs fegyverrel, mielőtt felrobbannának, és tedd le őket biztonságos helyre."
+		"hint1"			"A cél: Hopper aknák."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"npc_mine"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_szellozo"
+		"title"			"Szellőzőakna"
+		"instruction"	"A zárt ajtó mellett hordó mögött szellőzőrács van. Húzd le a rácsot, guggolva mássz be az aknába, mássz fel a fokokon, és ereszkedj le a túloldalon. Lent lőszeres láda van: dobd falhoz a gravitációs fegyverrel, hogy kinyíljon."
+		"hint1"			"A cél: Szellőzőakna."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"movable"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_fegyverek"
+		"title"			"Pisztoly és sörétes puska"
+		"instruction"	"A kerítés mögött pisztoly, sörétes puska és ruhaenergia-cella van. Húzd ki őket a gravitációs fegyverrel a kerítés hajlott részén át, és vedd fel őket."
+		"hint1"			"A cél: Pisztoly és sörétes puska."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"use"
+		"target_class"	"weapon_pistol"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_lakat"
+		"title"			"Lődd le a lakatot"
+		"instruction"	"A kerítésajtót lakat zárja, gravitációs fegyverrel nem nyitható. Pisztollyal lődd le a lakatot: T célpontot rögzít, B lövést próbál. Ez az egyetlen kötelező lövés."
+		"hint1"			"A cél: Lődd le a lakatot."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"movable"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_panel"
+		"title"			"Engedd be Alyxot"
+		"instruction"	"A falon lévő elektromos panelt használd E-vel: két ajtó kinyílik, Alyx bejön hozzád."
+		"hint1"			"A cél: Engedd be Alyxot."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"use"
+		"target_class"	"func_button"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_sotet_alagut"
+		"title"			"Sötét alagút zombikkal"
+		"instruction"	"Lökd el a sárga autót az útból, kapcsold be a zseblámpát, és világíts a felkelő zombikra: Alyx lelövi őket. Haladj a felborult tartálykocsi és a vonatkocsi felé."
+		"hint1"			"A cél: Sötét alagút zombikkal."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_zombie"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_vonat_zombine"
+		"title"			"Az első Zombine"
+		"instruction"	"A vonatkocsiban üvegfal mögött felkel az első Zombine: Combine katona fejrágóval. Élő gránátot vesz elő és az üveghez rohan. Azonnal hátrálj a kocsi bejáratához, és várd meg, amíg a gránát felrobban és betöri az üveget. A mod gránátfigyelmeztetést mond. Ezzel elérted a sprint célját: az első Zombine-támadást."
+		"hint1"			"A cél: Az első Zombine."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_zombine"
+		"combat"		"1"
+	}
+
+}

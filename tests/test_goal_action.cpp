@@ -327,6 +327,44 @@ int main()
 		assert( !r.Update( 2.0 ).empty() );
 	}
 
+
+	// Episode One sprint (0.11.0): nyitójelenet vezetés nélkül,
+	// Dog/gravitációs fegyver, deszkák, furgon, első Zombine.
+	{
+		AccessModAction::Sequence seq = AccessModAction::Build(
+			"ep1_00_ebredes", "wait", "npc_alyx", "-", "Ébredés" );
+		assert( seq.scripted && seq.phases.size() >= 3 );
+		assert( Contains( seq.phases[0].announceHu, "Nincs vezetés" ) );
+		seq = AccessModAction::Build( "ep1_00_gravgun", "use",
+			"npc_dog", "-", "Gravitációs fegyver" );
+		assert( seq.scripted && seq.phases[0].targetClass == "npc_dog" );
+		seq = AccessModAction::Build( "ep1_00_deszkak", "puzzle",
+			"movable", "-", "Deszkák" );
+		bool hasPull = false;
+		for ( size_t i = 0; i < seq.phases.size(); ++i )
+			hasPull |= seq.phases[i].kind == AccessModAction::PHASE_PULL;
+		assert( seq.scripted && hasPull );
+		seq = AccessModAction::Build( "ep1_c17_vonat_zombine", "combat",
+			"npc_zombine", "-", "Zombine" );
+		bool hasBack = false, hasFlash = false;
+		for ( size_t i = 0; i < seq.phases.size(); ++i )
+		{
+			hasBack |= seq.phases[i].kind == AccessModAction::PHASE_BACK;
+			hasFlash |= seq.phases[i].kind == AccessModAction::PHASE_FLASHLIGHT;
+		}
+		assert( seq.scripted && hasBack && hasFlash );
+		// Energia-gömb alias és töltőállomás alias.
+		std::vector<AccessModGoal::Candidate> all;
+		all.push_back( Cand( "prop_combine_ball", "orb", 5, 0 ) );
+		all.push_back( Cand( "item_healthcharger", "charger", 3, 0 ) );
+		AccessModGoal::Query q;
+		q.targetClass = "energy_orb"; q.action = "puzzle";
+		AccessModGoal::Result r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.className == "prop_combine_ball" );
+		q.targetClass = "charger"; q.action = "use";
+		r = AccessModGoal::Resolve( all, q );
+		assert( r.found && r.best.className == "item_healthcharger" );
+	}
 	printf( "test_goal_action: OK\n" );
 	return 0;
 }

@@ -1,0 +1,74 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_citadel_02 (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
+"mission"
+{
+	"map"		"ep1_citadel_02"
+	"title"		"Undue Alarm - katonák és energia-hidak"
+
+	"step"
+	{
+		"id"			"ep1_02_elso_hid"
+		"title"			"Első energia-híd"
+		"instruction"	"A töltőállomás után nézz le az energiavezetékre: húzz ki egy energia-gömböt a gravitációs fegyver jobb gombjával, és lődd a piros fényű tápegységbe a bal gombbal. A híd bekapcsol. Katonák jönnek át rajta: Alyx lő, te húzd magadhoz és dobd el őket, figyeld a gránátokat. T célpont, K harcsegítség."
+		"hint1"			"A cél: Első energia-híd."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"energy_orb"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02_masodik_hid"
+		"title"			"Második energia-híd"
+		"instruction"	"A következő hídhoz két tápegységbe kell energia-gömb. Mindkettőt töltsd fel, majd katonák támadnak az erőtér felől és a hídon át. Használd fedezéknek a nagy gépet, T-vel rögzíts célpontot."
+		"hint1"			"A cél: Második energia-híd."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"energy_orb"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02_harmadik_hid"
+		"title"			"Harmadik energia-híd üveg mögött"
+		"instruction"	"A harmadik híd bal tápegységét törhetetlen üveg védi. A jobb tápegységbe közvetlenül lőj gömböt, a balba úgy, hogy a gömb az üveg mögé pattanjon. B húzást és lövést próbál; ha nem talál, ismételd."
+		"hint1"			"A cél: Harmadik energia-híd üveg mögött."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"energy_orb"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02_katonak"
+		"title"			"Katonák a hidak után"
+		"instruction"	"Menj át mindhárom hídon, bújj át a törmelék alatt. Három katona ront be erőtéren át: szuper gravitációs fegyverrel húzd és dobd el őket, vagy T és K harcsegítséggel harcolj."
+		"hint1"			"A cél: Katonák a hidak után."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_combine_s"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_02_parkany"
+		"title"			"Párkány és lezuhant szállítóhajó"
+		"instruction"	"Keskeny párkányon ugord át a rést, várj fedezékben, amíg egy szállítóhajó lezuhan, majd kövesd a párkányt a zárt ajtóig. Alyx kinyitja."
+		"hint1"			"A cél: Párkány és lezuhant szállítóhajó."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"goto"
+		"target_class"	"exit"
+		"combat"		"0"
+	}
+
+}

@@ -138,7 +138,7 @@ namespace AccessModScan
 		const std::string &c = o.className;
 		if ( c == "npc_turret_floor" || c == "npc_turret_ceiling" ||
 			c == "npc_turret_ground" || c == "npc_rollermine" ||
-			c == "npc_grenade_frag" || c == "env_fire" ||
+			c == "npc_grenade_frag" || c == "prop_combine_ball" || c == "env_fire" ||
 			c == "prop_physics_explosive" || c == "func_tank" ||
 			c == "npc_mine" )
 			return true;
@@ -206,7 +206,7 @@ namespace AccessModScan
 			c == "npc_monk" || c == "npc_odessa" ||
 			c == "npc_magnusson" || c == "npc_fisherman" ||
 			c == "npc_metropolice" || c == "npc_combine_s" ||
-			c == "npc_combine_elite" || c == "npc_stalker";
+			c == "npc_combine_elite" || c == "npc_stalker" || c == "npc_zombine" || c == "npc_dog";
 	}
 
 	// Kliensoldali hálózati osztálynév (pl. CNPC_Alyx) és modellnév
@@ -242,6 +242,8 @@ namespace AccessModScan
 			return "npc_combine_s";
 		if ( ContainsStr( model, "citizen" ) || ContainsStr( model, "refugee" ) )
 			return "npc_citizen";
+		if ( ContainsStr( model, "zombine" ) ) return "npc_zombine";
+		if ( ContainsStr( model, "combine_super_soldier" ) || ContainsStr( model, "combine_elite" ) ) return "npc_combine_elite";
 		if ( ContainsStr( model, "zombie" ) ) return "npc_zombie";
 		if ( ContainsStr( model, "headcrab" ) ) return "npc_headcrab";
 		if ( ContainsStr( model, "vendingmachine" ) ||
@@ -258,7 +260,7 @@ namespace AccessModScan
 			{ "CNPC_GMan", "npc_gman" }, { "CNPC_Monk", "npc_monk" },
 			{ "CNPC_Citizen", "npc_citizen" },
 			{ "CNPC_Metropolice", "npc_metropolice" },
-			{ "CNPC_CombineS", "npc_combine_s" },
+			{ "CNPC_CombineS", "npc_combine_s" }, { "CNPC_CombineElite", "npc_combine_elite" }, { "CNPC_Zombine", "npc_zombine" },
 			{ "CNPC_Zombie", "npc_zombie" },
 			{ "CNPC_Headcrab", "npc_headcrab" },
 			{ "CNPC_FastZombie", "npc_fastzombie" },
@@ -371,7 +373,7 @@ namespace AccessModScan
 			IsUsableClass( c ) ||
 			IsPickupClass( c ) || IsObstacleClass( c ) )
 			return true;
-		return o.missionObjective;
+		return o.missionObjective || c == "prop_combine_ball" || c == "func_tracktrain" || c == "npc_mine";
 	}
 
 	// Magyar névszótár. NPC-knél a célzás szótárát használjuk újra,
@@ -407,6 +409,9 @@ namespace AccessModScan
 			c == "prop_physics_explosive" ) )
 			return "robbanó hordó (mozgatható, gravitációs fegyverrel)";
 		if ( c == "env_fire" ) return "tűz";
+		if ( c == "prop_combine_ball" ) return "energia-gömb (gravitációs fegyverrel megfogható)";
+		if ( c == "npc_mine" ) return "hopper akna";
+		if ( c == "func_tracktrain" ) return "vonat";
 		if ( IsVendingMachine( o ) ) return "üdítőautomata";
 		if ( c == "prop_door_rotating" || c == "func_door_rotating" )
 			return "ajtó";

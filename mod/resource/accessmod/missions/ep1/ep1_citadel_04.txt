@@ -1,0 +1,61 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_citadel_04 (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
+"mission"
+{
+	"map"		"ep1_citadel_04"
+	"title"		"Direct Intervention - menekülés a Citadellából"
+
+	"step"
+	{
+		"id"			"ep1_04_menekules"
+		"title"			"Menekülés a folyosón"
+		"instruction"	"Sprintelj a folyosón át az ajtón, fordulj jobbra a sarokba. Alyx bezárja az ajtót a katonák előtt."
+		"hint1"			"A cél: Menekülés a folyosón."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"goto"
+		"target_class"	"exit"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_04_rollerminek"
+		"title"			"Gördülő aknák átprogramozása"
+		"instruction"	"Két gördülő akna jelenik meg. Húzd magadhoz őket egyenként, tartsd Alyx felé: ő átprogramozza őket, és a katonák ellen fordítja. Várj fedezékben, amíg felrobbannak."
+		"hint1"			"A cél: Gördülő aknák átprogramozása."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_rollermine"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_04_vonat"
+		"title"			"Szállj fel a vonatra"
+		"instruction"	"Alyx kinyit egy vonatkocsit. Szállj fel, menj a kocsi végébe Alyxhoz, és várj: a vonat elindul, majd kisiklik."
+		"hint1"			"A cél: Szállj fel a vonatra."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"use"
+		"target_class"	"train"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_04_alyx_kiszabaditas"
+		"title"			"Szabadítsd ki Alyxot"
+		"instruction"	"A kisiklott, ferde kocsiban egy stalker-kapszula Alyxra esett. Guggolva menj hátra, a gravitációs fegyver jobb gombjával húzd le róla a kapszulát, lökd ki az ajtót a bal gombbal, ereszkedj le, és bújj át a törmelék lyukán."
+		"hint1"			"A cél: Szabadítsd ki Alyxot."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+}

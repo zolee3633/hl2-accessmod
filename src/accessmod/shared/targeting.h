@@ -71,7 +71,7 @@ namespace AccessModTarget
 		static const char *kHostile[] = {
 			"npc_zombie", "npc_zombine", "npc_fastzombie",
 			"npc_poisonzombie", "npc_headcrab", "npc_headcrab_fast",
-			"npc_headcrab_black", "npc_headcrab_poison", "npc_combine_s",
+			"npc_headcrab_black", "npc_headcrab_poison", "npc_combine_s", "npc_combine_elite",
 			"npc_metropolice", "npc_cscanner", "npc_clawscanner",
 			"npc_manhack", "npc_rollermine", "npc_turret_floor",
 			"npc_turret_ceiling", "npc_turret_ground", "npc_sniper",
@@ -98,6 +98,7 @@ namespace AccessModTarget
 		if ( c == "npc_headcrab_black" || c == "npc_headcrab_poison" )
 			return "mérgező fejrágó";
 		if ( c == "npc_combine_s" ) return "Combine katona";
+		if ( c == "npc_combine_elite" ) return "elit Combine katona";
 		if ( c == "npc_metropolice" ) return "Combine rendőr";
 		if ( c == "npc_cscanner" ) return "felderítő drón";
 		if ( c == "npc_clawscanner" ) return "karmos drón";

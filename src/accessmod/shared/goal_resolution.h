@@ -163,6 +163,40 @@ namespace AccessModGoal
 			out.push_back( "weapon_physcannon" );
 			out.push_back( "weapon_physgun" );
 		}
+		else if ( cls == "energy_orb" || cls == "energia_gomb" )
+			out.push_back( "prop_combine_ball" );
+		else if ( cls == "charger" || cls == "toltoallomas" )
+		{
+			out.push_back( "item_healthcharger" );
+			out.push_back( "func_healthcharger" );
+			out.push_back( "item_suitcharger" );
+			out.push_back( "func_recharge" );
+		}
+		else if ( cls == "health_charger" )
+		{
+			out.push_back( "item_healthcharger" );
+			out.push_back( "func_healthcharger" );
+		}
+		else if ( cls == "suit_charger" )
+		{
+			out.push_back( "item_suitcharger" );
+			out.push_back( "func_recharge" );
+		}
+		else if ( cls == "vehicle" || cls == "van" || cls == "train" ||
+			cls == "jarmu" || cls == "vonat" )
+		{
+			out.push_back( "prop_vehicle_jeep" );
+			out.push_back( "func_tracktrain" );
+			out.push_back( "prop_physics" );
+		}
+		else if ( cls == "panel" || cls == "console" || cls == "konzol" )
+		{
+			out.push_back( "func_button" );
+			out.push_back( "func_rot_button" );
+			out.push_back( "prop_physics" );
+		}
+		else if ( cls == "movable" || cls == "mozgathato" )
+			out.push_back( "prop_physics*" );
 		return out;
 	}
 

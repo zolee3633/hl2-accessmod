@@ -1,0 +1,178 @@
+// Half-Life 2: Episode One - AccessMod küldetéslépések
+// Pálya: ep1_citadel_03 (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
+"mission"
+{
+	"map"		"ep1_citadel_03"
+	"title"		"Direct Intervention - a mag stabilizálása"
+
+	"step"
+	{
+		"id"			"ep1_03_bejarat_harc"
+		"title"			"Harc a bejáratnál"
+		"instruction"	"A fal kinyílik: katonák és elit katonák támadnak. Alyx lő, te szuper gravitációs fegyverrel húzd és dobd el őket, figyeld a gránátokat. T célpont, K harcsegítség."
+		"hint1"			"A cél: Harc a bejáratnál."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_combine_s"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_lift_alyx"
+		"title"			"Alyx liftet nyit"
+		"instruction"	"Alyx oldalsó szobát nyit töltőállomással: töltsd fel magad E-t nyomva tartva, H-val ellenőrizd. Várj, amíg Alyx kinyitja a liftet, szállj be."
+		"hint1"			"A cél: Alyx liftet nyit."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_stalkerek"
+		"title"			"Stalkerek a mag körül"
+		"instruction"	"Két stalker járőrözik a mag körül. Energia-gömbökkel lődd őket, vagy húzd magadhoz a szuper gravitációs fegyverrel. Ne hagyd, hogy lézerrel megsebezzenek."
+		"hint1"			"A cél: Stalkerek a mag körül."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_stalker"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_hidak"
+		"title"			"Energia-hidak a mag körül"
+		"instruction"	"Töltsd fel a három tápegységet energia-gömbökkel, menj át a hidakon, a kapcsolóval állítsd át a hidakat, mássz fel a létrán a mag szerkezetére, és lökd el a laza fémlemezt az ajtóból."
+		"hint1"			"A cél: Energia-hidak a mag körül."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"energy_orb"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_vezerlo1"
+		"title"			"Első vezérlőterem"
+		"instruction"	"Katonák támadnak a vezérlőteremben és a felső járdáról. Harcolj T és K segítségével, töltsd fel magad a töltőállomáson, majd vigyél energia-gömböt a nagy ablak fölötti tápegységbe."
+		"hint1"			"A cél: Első vezérlőterem."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_combine_s"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_panel_akna"
+		"title"			"Fémlemez pajzsként az aknában"
+		"instruction"	"Húzd le a fémlemezt a falnyílásról, tartsd magad előtt pajzsként, és guggolva haladj le az energia-gömb aknájában. Oldalt lépj ki a nyíláson."
+		"hint1"			"A cél: Fémlemez pajzsként az aknában."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"movable"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_vezerlo2"
+		"title"			"Második vezérlőterem"
+		"instruction"	"Katonák után töltsd fel a tápegységet energia-gömbbel: a fékező szerkezet felemelkedik. Ezután kis lift visz fel egy folyosóra, ahol katonák és pengés drónok támadnak."
+		"hint1"			"A cél: Második vezérlőterem."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_combine_s"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_forgo_karok"
+		"title"			"Át a forgó karokon"
+		"instruction"	"A korlátról ugorj a mag forgó karjára, amikor alá kerül, utazz vele, majd ugorj át a túloldali platformra. B ugrást próbál, az időzítésre figyelj."
+		"hint1"			"A cél: Át a forgó karokon."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"exit"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_panel_akna2"
+		"title"			"Második panel és akna"
+		"instruction"	"Újra fémlemezt kell lehúznod és pajzsként vinned az aknában, majd katonákkal harcolnod a túloldali szobában."
+		"hint1"			"A cél: Második panel és akna."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"movable"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_mag_leallitas"
+		"title"			"A mag lefékezése"
+		"instruction"	"A padló alatti térben három generátorba kell energia-gömböt lőnöd felülről. Ezután állj a kis liftre, lődd vissza a gömböt a generátorba, emelkedj fel, és töltsd fel a tápegységet: a mag lefékeződik, a gravitációs fegyver visszaáll normálra."
+		"hint1"			"A cél: A mag lefékezése."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"energy_orb"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_alyx_ujra"
+		"title"			"Találkozás Alyxszal"
+		"instruction"	"Menj Alyxhoz, töltsd fel magad a töltőállomáson, és kövesd a zárt ajtóhoz: ő kinyitja."
+		"hint1"			"A cél: Találkozás Alyxszal."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_elitek"
+		"title"			"Elit katonák a folyosón"
+		"instruction"	"Négy elit katona támad. Fémlemezt dobhatsz rájuk a gravitációs fegyverrel, vagy T és K harcsegítséggel lőhetsz a felvett impulzusfegyverrel. Figyeld a gránátokat."
+		"hint1"			"A cél: Elit katonák a folyosón."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"combat"
+		"target_class"	"npc_combine_elite"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_03_lift_le"
+		"title"			"Lift lefelé Alyxszal"
+		"instruction"	"Szállj be a liftbe Alyxszal, utazz le, és menj előre a következő pályaszakasz felé."
+		"hint1"			"A cél: Lift lefelé Alyxszal."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
+}

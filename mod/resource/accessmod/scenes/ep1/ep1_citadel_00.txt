@@ -1,29 +1,18 @@
-// Half-Life 2: Episode One - AccessMod jelenetleírások
-// Pálya: ep1_citadel_00 (Undue Alarm, kezdő szakasz - MINTA)
-//
-// Megjegyzés: az annotálás a történet elejével, a Half-Life 2
-// kampányával indul; ez az Episode One minta a szerkezet bemutatására
-// készült, a kampány adatbázisa később bővül. A leírások saját magyar
-// összefoglalások, az illesztés részleges (match_scene_contains), a
-// pontos entitásnevek és koreografiafájlok az első játékbeli teszt
-// naplójából rögzítendők. Játékbeli igazolásra vár.
-//
-// Formátum: lásd a szülő mappa README.md fájlját.
-
+// Episode One jelenetleírások: ep1_citadel_00 (0.11.0)
 "scenes"
 {
 	"map"		"ep1_citadel_00"
-	"title"		"Undue Alarm - nyitójelenetek (minta)"
+	"title"		"ep1_citadel_00 jelenetei"
 
 	"scene"
 	{
 		"id"			"citadel00_vortigaunt_gman"
 		"title"			"A vortigauntok közbelépnek"
-		"description"	"A Citadella tetején G-Man éppen magával vinne téged és Alyxot, de vortigauntok jelennek meg, és közbelépnek: kiszabadítanak G-Man hatalma alól."
+		"description"	"G-Man magával vinne téged és Alyxot, de vortigauntok kiszabadítanak a hatalma alól."
 		"speakers"		"G-Man és a vortigauntok"
-		"dialogue"		"G-Man dühösen figyelmeztet, hogy ez nem az ő terve volt, majd eltűnik. Te és Alyx visszakerültök a valóságba, a Citadella romjai közé."
-		"player_action"	"Nem kell mozognod: hallgasd végig a jelenetet."
-		"after"			"Várj, amíg Alyx és Dog kiásnak a romok alól."
+		"dialogue"		"G-Man magával vinne téged és Alyxot, de vortigauntok kiszabadítanak a hatalma alól."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
 		"duration_hint"	"kb. egy percig"
 		"match_scene_contains"	"gman"
 		"major"			"1"
@@ -32,14 +21,29 @@
 	"scene"
 	{
 		"id"			"citadel00_alyx_dog_digout"
-		"title"			"Alyx és Dog kiásnak a romok alól"
-		"description"	"City 17 romjai alatt fekszel. Alyx és Dog találnak rád: Dog félrehajítja a törmeléket, Alyx pedig föléd hajol, és megszólít."
+		"title"			"Alyx és Dog kiásnak"
+		"description"	"Alyx és Dog kiásnak a romok alól. A Citadella magja instabil: be kell mennetek stabilizálni."
 		"speakers"		"Alyx"
-		"dialogue"		"Alyx megkönnyebbülten üdvözöl, és elmondja, hogy a Citadella reaktora instabil: be kell mennetek, és stabilizálni kell, mielőtt az egész város elpusztul."
-		"player_action"	"Egyelőre nem kell mozognod. Amikor Alyx szól, hogy kövesd, indulj utána."
-		"after"			"Kövesd Alyxot ki a romok közül."
+		"dialogue"		"Alyx és Dog kiásnak a romok alól. A Citadella magja instabil: be kell mennetek stabilizálni."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
 		"duration_hint"	"kb. egy percig"
 		"match_scene_contains"	"alyx"
 		"major"			"1"
 	}
+
+	"scene"
+	{
+		"id"			"citadel00_dog_van"
+		"title"			"Dog átdobja a furgont"
+		"description"	"Dog furgont dob a párkányra, beszálltok Alyxszal, Dog átdobja a szakadék fölött a Citadellába."
+		"speakers"		"Alyx és Dog"
+		"dialogue"		"Dog furgont dob a párkányra, beszálltok Alyxszal, Dog átdobja a szakadék fölött a Citadellába."
+		"player_action"	"Hallgasd végig, kövesd Alyx utasításait; G/B segít továbbmenni."
+		"after"			"F7 bemondja az új feladatot."
+		"duration_hint"	"kb. egy percig"
+		"match_scene_contains"	"dog"
+		"major"			"1"
+	}
+
 }

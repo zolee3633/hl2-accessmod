@@ -1,30 +1,19 @@
 // Half-Life 2: Episode One - AccessMod küldetéslépések
-// Pálya: ep1_citadel_00 (Undue Alarm, kezdő szakasz - MINTA a 0. mérföldkőhöz)
-//
-// FONTOS: ezek a lépések a pálya ismert nyitójelenete alapján készültek,
-// koordináták és pontos entitásnevek nélkül. Az első felhasználói teszt
-// entitásnaplója (accessmod_dump_entities) alapján pontosítjuk őket:
-// akkor kerülnek be a target_pos / target_name értékek, és onnantól az
-// automatikus lépésváltás és a későbbi automatikus odavezetés is ezekre
-// a célpontokra támaszkodik. Addig a lépésváltás kézi: F12 /
-// accessmod_objective_next, visszafelé accessmod_objective_prev.
-//
-// Formátum: lásd az ugyanebben a mappában lévő README.md fájlt.
-
-// Odavezetés: G billentyű minden lépésnél célt keres (entitás vagy pályakijárat).
+// Pálya: ep1_citadel_00 (0.11.0 sprint: első Zombine-támadásig)
+// Koordináták nélkül, entitásosztály-célokkal; játékbeli teszt pontosítja.
 "mission"
 {
 	"map"		"ep1_citadel_00"
-	"title"		"Undue Alarm - kezdő szakasz (minta)"
+	"title"		"Undue Alarm - vissza a Citadellába"
 
 	"step"
 	{
-		"id"			"citadel00_ebredes"
+		"id"			"ep1_00_ebredes"
 		"title"			"Ébredés a romok alatt"
-		"instruction"	"Alyx és Dog kiásnak a romok alól. Egyelőre nem kell mozognod: hallgasd meg a jelenetet. Amikor Alyx szól, hogy kövesd, lépj tovább a következő feladatra az F12 billentyűvel."
-		"hint1"			"Ez egy bevezető jelenet, nincs teendőd."
-		"hint2"			"Várj, amíg Alyx és Dog kiszabadítanak, és Alyx elindul."
-		"hint3"			"Ne nyomj mozgásbillentyűt. A jelenet végén Alyx megkér, hogy kövesd. Akkor nyomd meg az F12-t a következő feladathoz."
+		"instruction"	"Alyx és Dog kiásnak a romok alól. Ne mozogj, hallgasd végig a jelenetet. Amikor Alyx szól, hogy kövesd, G vagy B indítja a segítséget."
+		"hint1"			"A cél: Ébredés a romok alatt."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
 		"action"		"wait"
 		"target_class"	"npc_alyx"
 		"combat"		"0"
@@ -32,38 +21,38 @@
 
 	"step"
 	{
-		"id"			"citadel00_kovess_alyxot"
-		"title"			"Kövesd Alyxot"
-		"instruction"	"Indulj Alyx után, ki a romok közül. A későbbi verzióban az automatikus odavezetés ehhez a lépéshez kapcsolódva elvezet Alyxhoz; most a hangja és a lépései alapján kövesd, vagy kérd a következő segítségszintet az F8 billentyűvel."
-		"hint1"			"A cél: Alyx közelében maradni."
-		"hint2"			"Alyx hangja felé haladj; ha megáll és beszél, állj meg te is mellette."
-		"hint3"			"Menj előre Alyx után, amíg meg nem áll egy járműnél, és beszélni nem kezd. Ott nyomd meg az F12-t."
-		"action"		"follow"
-		"target_class"	"npc_alyx"
-		"combat"		"0"
-	}
-
-	"step"
-	{
-		"id"			"citadel00_gravitacios_fegyver"
-		"title"			"Vedd fel a gravitációs fegyvert"
-		"instruction"	"Alyx jelzi, hogy a közelben van a gravitációs fegyver. Vedd fel: menj a közelébe, és használd a használati billentyűt, ha a játék kéri. Ezután az állapotbemondás (F6) fegyverként a gravitációs fegyvert fogja mondani."
-		"hint1"			"A cél: a gravitációs fegyver felvétele."
-		"hint2"			"A fegyver Alyx közelében, a földön vagy a jármű mellett van. Lassan fordulj körbe, és menj a hangjelzés, illetve Alyx utasítása felé."
-		"hint3"			"Állj a fegyver fölé vagy mellé, nézz rá, és nyomd meg a használati billentyűt (alapértelmezésben E). Ellenőrzés: F6, az állapotbemondásnak a gravitációs fegyvert kell mondania. Ezután F12."
+		"id"			"ep1_00_gravgun"
+		"title"			"Vedd át a gravitációs fegyvert"
+		"instruction"	"Menj Doghoz, és vedd át tőle a gravitációs fegyvert. B odavezet hozzá és használatot próbál."
+		"hint1"			"A cél: Vedd át a gravitációs fegyvert."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
 		"action"		"use"
-		"target_class"	"weapon_physcannon"
+		"target_class"	"npc_dog"
 		"combat"		"0"
 	}
 
 	"step"
 	{
-		"id"			"citadel00_irany_citadella"
-		"title"			"Irány a Citadella"
-		"instruction"	"Alyxszal a Citadella felé indultok, hogy stabilizáljátok a reaktormagot. Kövesd Alyxot, és figyelj az utasításaira. Ebben a szakaszban még nincs harc, de a Citadellán belül később ellenségek is lesznek; a küldetésútmutató előre jelezni fogja."
-		"hint1"			"A cél: Alyxot követve eljutni a Citadella bejáratához."
-		"hint2"			"Maradj Alyx közelében; ha ajtóhoz vagy kapuhoz értek, ő nyitja ki, várj mellette."
-		"hint3"			"Kövesd Alyxot minden megállónál. Ha elakadsz, az F7 megismétli a feladatot, az F8 egyre részletesebb segítséget ad. A bejáratnál nyomd meg az F12-t."
+		"id"			"ep1_00_deszkak"
+		"title"			"Húzd le a deszkákat"
+		"instruction"	"Alyx felmászik egy párkányra. A fémrámpát deszkák tartják: a gravitációs fegyver jobb gombjával húzd le őket, hogy a rámpa leessen. B a mozgatható deszkákhoz vezet és húzást próbál."
+		"hint1"			"A cél: Húzd le a deszkákat."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"movable"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_00_rampa"
+		"title"			"Menj fel Alyxhoz"
+		"instruction"	"Menj fel a leesett fémrámpán Alyxhoz. Ő a szüleivel rádiózik; várj mellette, amíg Dog utat nyit."
+		"hint1"			"A cél: Menj fel Alyxhoz."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
 		"action"		"follow"
 		"target_class"	"npc_alyx"
 		"combat"		"0"
@@ -71,13 +60,41 @@
 
 	"step"
 	{
-		"id"			"citadel00_minta_harcjelzes"
-		"title"			"Minta: harcjelzés (későbbi szakasz)"
-		"instruction"	"Ez a lépés csak a formátum mintája: így fog kinézni egy harci szakasz bemondása. Amikor ilyen lépéshez érsz, a mod előre figyelmeztet a harcra, és elmondja, milyen harcsegítség érhető el. A harcsegítség fokozata az accessmod_combat_assist beállítással kapcsolható: 0 csak bemondás, 1 célzás rásegítés, 2 teljes automatikus célzás, 3 automatikus tűzharc (a tüzeléshez az accessmod_combat_auto_fire kapcsoló is kell). Célpontot a T billentyűvel rögzíthetsz, Shift+T az előző célpont, U az elengedés, K a fokozatváltás."
-		"hint1"			"Harc következik. Ellenőrizd az életerődet az F6 billentyűvel."
-		"hint2"			"Ha nehéz a szakasz, kapcsold erősebbre a harcsegítséget a konzolban: accessmod_combat_assist 2 vagy 3."
-		"hint3"			"Erős segítséggel a mod célra rögzít és tüzel helyetted. Többszöri halál után a mod felajánlja az erősebb segítséget, de soha nem kapcsolja be magától."
-		"action"		"combat"
-		"combat"		"1"
+		"id"			"ep1_00_parkany"
+		"title"			"Át a keskeny párkányon"
+		"instruction"	"Guggolva menj át a lezuhant repülőgép alatt, ereszkedj le a párkányra, ugord át a rést, majd a gravitációs fegyver bal gombjával lökd el az autót az útból. B ezeket a rész-lépéseket sorban megpróbálja."
+		"hint1"			"A cél: Át a keskeny párkányon."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"puzzle"
+		"target_class"	"exit"
+		"combat"		"0"
 	}
+
+	"step"
+	{
+		"id"			"ep1_00_van"
+		"title"			"Szállj be a furgonba"
+		"instruction"	"Dog egy furgont dob a párkányra. Szállj be az utasülésre E-vel, és várj: Dog átdobja a furgont veled és Alyxszal a szakadék fölött a Citadellába."
+		"hint1"			"A cél: Szállj be a furgonba."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"use"
+		"target_class"	"vehicle"
+		"combat"		"0"
+	}
+
+	"step"
+	{
+		"id"			"ep1_00_kiszallas"
+		"title"			"Szállj ki a furgonból"
+		"instruction"	"A vad utazás után szállj ki E-vel, várj, amíg a furgon lezuhan, majd kövesd Alyxot a folyosón a következő pályaszakasz felé."
+		"hint1"			"A cél: Szállj ki a furgonból."
+		"hint2"			"G odavezet a célhoz, B rész-lépésekben segít, V szkennel, O akadályt mond. Alyx közelében maradj, ha ő vezet."
+		"hint3"			"Ha elakadsz: F7 feladat, F8 segítség, I diagnosztika, H életerő. Harcban T célpont, K harcsegítség, gránátnál azonnal hátrálj. F12 kézzel lép tovább."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
+
 }

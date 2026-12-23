@@ -169,6 +169,9 @@ static int s_targetChunksExpected = 0;
 static int s_targetChunksReceived = 0;
 static std::vector<AccessModTarget::Candidate> s_targetChunkAccum;
 static bool s_autoFireHeld = false;
+static int s_lastGrenadeWarnId = -1;
+static float s_lastGrenadeWarnTime = -100.0f;
+static int s_lastZombineWarnId = -1;
 
 static void StopAutoFire()
 {
@@ -240,6 +243,43 @@ static void __MsgFunc_AccessModTargets( bf_read &msg )
 
 	if ( s_targetChunksReceived < s_targetChunksExpected )
 		return; // még jönnek darabok
+	// Zombine/gránát azonnali figyelmeztetés (Episode One): a gránát
+	// nem célpont, de életveszély; egyszer szólunk entitásonként.
+	{
+		float warnNow = gpGlobals ? gpGlobals->curtime : 0.0f;
+		for ( size_t i = 0; i < snapshot.size(); ++i )
+		{
+			const AccessModTarget::Candidate &c = snapshot[i];
+			if ( c.className == "npc_grenade_frag" &&
+				c.distanceMeters <= 15.0f &&
+				( c.id != s_lastGrenadeWarnId ||
+					warnNow - s_lastGrenadeWarnTime > 4.0f ) )
+			{
+				s_lastGrenadeWarnId = c.id;
+				s_lastGrenadeWarnTime = warnNow;
+				char buf[256];
+				snprintf( buf, sizeof( buf ),
+					"Vigyázz, élő gránát! %d méter, %s. Hátrálj azonnal, vagy húzd el a gravitációs fegyver jobb gombjával!",
+					(int)( c.distanceMeters + 0.5f ),
+					AccessModTarget::DirectionHu( c.bearingDeg ).c_str() );
+				SpeakIfEnabled( buf,
+					AccessModSpeechQueue::PRIO_RESPONSE, true );
+				AccessModLog::Write( "Granat figyelmeztetes: id=%d tav=%.1f", c.id, c.distanceMeters );
+			}
+			if ( c.className == "npc_zombine" && c.health > 0 &&
+				c.distanceMeters <= 20.0f && c.id != s_lastZombineWarnId )
+			{
+				s_lastZombineWarnId = c.id;
+				char buf[256];
+				snprintf( buf, sizeof( buf ),
+					"Zombine közeledik: %d méter, %s. Gránátot vehet elő és rád rohanhat. T célpont, K harcsegítség.",
+					(int)( c.distanceMeters + 0.5f ),
+					AccessModTarget::DirectionHu( c.bearingDeg ).c_str() );
+				SpeakIfEnabled( buf,
+					AccessModSpeechQueue::PRIO_RESPONSE, true );
+			}
+		}
+	}
 	AccessModTarget::Events ev = s_targetSelector.Update( snapshot );
 	if ( ev.killed )
 	{
@@ -292,7 +332,11 @@ static void UpdateTargeting()
 		return;
 	}
 	float now = gpGlobals ? gpGlobals->curtime : 0.0f;
-	if ( s_targetSelector.HasTarget() && now - s_lastTargetScanTime >= 0.25f )
+	const AccessModMissionStep *curStep = AccessModMission::CurrentStep();
+	bool combatWatch = curStep && ( curStep->combat || curStep->action == "combat" ||
+		curStep->targetClass == "npc_zombine" );
+	if ( ( s_targetSelector.HasTarget() || combatWatch ) &&
+		now - s_lastTargetScanTime >= ( combatWatch ? 0.5f : 0.25f ) )
 	{
 		s_lastTargetScanTime = now;
 		RequestTargetScan();
@@ -1454,6 +1498,30 @@ static void UpdateActionAssist( float now )
 	case AccessModAction::PHASE_PULL:
 		// Gravitációs fegyver jobb gombja: tárgy magadhoz húzása.
 		s_move.attack2 = true;
+		break;
+	case AccessModAction::PHASE_PUSH:
+		// Gravitációs fegyver bal gombja: tárgy/ellenség ellökése,
+		// energia-gömb kilövése. Rövid impulzus, nem tartós tűz.
+		s_move.attack = elapsed < 0.25f;
+		break;
+	case AccessModAction::PHASE_CROUCH_FORWARD:
+		s_move.forward = true;
+		s_move.duck = true;
+		s_move.walk = true;
+		break;
+	case AccessModAction::PHASE_BACK:
+		s_move.back = true;
+		break;
+	case AccessModAction::PHASE_SPRINT_FORWARD:
+		s_move.forward = true;
+		s_move.speed = true;
+		break;
+	case AccessModAction::PHASE_FLASHLIGHT:
+		if ( !s_actionUseSent )
+		{
+			s_actionUseSent = true;
+			ExecClientCmd( "impulse 100" );
+		}
 		break;
 	default:
 		break;
