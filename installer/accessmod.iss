@@ -638,7 +638,7 @@ begin
   begin
     Full := AppDir + '\' + Names[I];
     SetArrayLength(Lines, GetArrayLength(Lines) + 1);
-    if FileExists(Full) and FileSize(Full, Size) then
+    if FileExists(Full) and FileSize64(Full, Size) then
       Lines[GetArrayLength(Lines) - 1] := Names[I] + ': megvan, ' +
         Format('%d', [Size]) + ' bajt, MD5=' + GetMD5OfFile(Full)
     else
