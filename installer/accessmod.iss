@@ -640,7 +640,7 @@ begin
     SetArrayLength(Lines, GetArrayLength(Lines) + 1);
     if FileExists(Full) and FileSize(Full, Size) then
       Lines[GetArrayLength(Lines) - 1] := Names[I] + ': megvan, ' +
-        IntToStr(Size) + ' bajt, MD5=' + GetMD5OfFile(Full)
+        Format('%d', [Size]) + ' bajt, MD5=' + GetMD5OfFile(Full)
     else
       Lines[GetArrayLength(Lines) - 1] := Names[I] + ': HIANYZIK';
   end;
