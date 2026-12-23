@@ -64,12 +64,36 @@ static std::string WideToUtf8( const wchar_t *w )
 	return s;
 }
 
+// SEH-segedek: kulon fuggvenyben, C++ objektumok nelkul (C2712).
+static bool TolkOutputGuarded( const wchar_t *text, bool interrupt )
+{
+	__try { return s_Tolk_Output( text, interrupt ); }
+	__except ( EXCEPTION_EXECUTE_HANDLER ) { return false; }
+}
+static bool TolkLoadGuarded( const wchar_t **readerName )
+{
+	*readerName = NULL;
+	__try
+	{
+		if ( s_Tolk_TrySAPI )
+			s_Tolk_TrySAPI( true );
+		s_Tolk_Load();
+		bool loaded = s_Tolk_IsLoaded ? s_Tolk_IsLoaded() : true;
+		if ( s_Tolk_Detect )
+			*readerName = s_Tolk_Detect();
+		return loaded;
+	}
+	__except ( EXCEPTION_EXECUTE_HANDLER ) { return false; }
+}
+
 static bool OutputNow( const std::string &utf8, bool interrupt )
 {
 	if ( !s_bAvailable || !s_Tolk_Output )
 		return false;
 	std::wstring w = Utf8ToWide( utf8 );
-	bool ok = s_Tolk_Output( w.c_str(), interrupt );
+	bool ok = TolkOutputGuarded( w.c_str(), interrupt );
+	if ( !ok )
+		AccessModLog::Write( "Tolk_Output sikertelen vagy kivetelt dobott." );
 	AccessModLog::Write( "Beszed (%s): %s", ok ? "ok" : "HIBA", utf8.c_str() );
 	if ( ok )
 		s_lastSpoken = utf8;
@@ -111,14 +135,18 @@ bool AccessModSpeech::Init( const char *pGameDir )
 		return false;
 	}
 
-	if ( s_Tolk_TrySAPI )
-		s_Tolk_TrySAPI( true ); // SAPI csak tartalék, ha nincs képernyőolvasó
-	s_Tolk_Load();
-	s_bAvailable = s_Tolk_IsLoaded ? s_Tolk_IsLoaded() : true;
-
-	if ( s_Tolk_Detect )
-		s_readerName = WideToUtf8( s_Tolk_Detect() );
-
+	AccessModLog::Write( "Tolk.dll betoltve, Tolk_Load hivasa kovetkezik." );
+	// 0.10.2: SEH-vedelem. Ha a Tolk vagy egy kepernyoolvaso-driver
+	// inicializalas kozben omlik, a jatek ne lepjen ki; beszed
+	// nelkul, naplozott hibaval folytatjuk.
+	const wchar_t *readerWide = NULL;
+	s_bAvailable = TolkLoadGuarded( &readerWide );
+	if ( !s_bAvailable )
+	{
+		AccessModLog::Write( "Tolk inicializalas sikertelen vagy kivetelt dobott, beszed kikapcsolva, a jatek folytatodik." );
+		return false;
+	}
+	s_readerName = WideToUtf8( readerWide );
 	AccessModLog::Write( "Tolk inicializalva. Kepernyoolvaso: %s",
 		s_readerName.empty() ? "(nincs, SAPI tartalek)" : s_readerName.c_str() );
 	Msg( "[AccessMod] Tolk kesz. Kepernyoolvaso: %s\n",

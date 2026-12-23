@@ -3368,13 +3368,25 @@ void AccessMod_ClientInit()
 	AccessModLog::Write( "AccessMod kliens inicializalas. Verzió: %s. Mod mappa: %s",
 		AccessModVersion::Current(), s_gameDir.c_str() );
 
-	usermessages->HookMessage( "Battery", __MsgFunc_AccessModBattery );
-	usermessages->HookMessage( "AccessModScene", __MsgFunc_AccessModScene );
-	usermessages->HookMessage( "AccessModTargets", __MsgFunc_AccessModTargets );
-	usermessages->HookMessage( "AccessModScan", __MsgFunc_AccessModScan );
-	usermessages->HookMessage( "AccessModNavPath", __MsgFunc_AccessModNavPath );
+	// 0.10.2: indulasi vedelmek es lepesenkenti naplo. A 0.10.1
+	// indulas kori kilepes oka naplo nelkul nem volt behatarolhato;
+	// minden lepes elott/utan naplozunk, hogy a kovetkezo naplo
+	// pontosan megmutassa, hol allt meg az inicializalas.
+	if ( usermessages )
+	{
+		usermessages->HookMessage( "Battery", __MsgFunc_AccessModBattery );
+		usermessages->HookMessage( "AccessModScene", __MsgFunc_AccessModScene );
+		usermessages->HookMessage( "AccessModTargets", __MsgFunc_AccessModTargets );
+		usermessages->HookMessage( "AccessModScan", __MsgFunc_AccessModScan );
+		usermessages->HookMessage( "AccessModNavPath", __MsgFunc_AccessModNavPath );
+		AccessModLog::Write( "Indulas: usermessage hookok kesz." );
+	}
+	else
+		AccessModLog::Write( "Indulas: usermessages interfesz NULL, hookok kihagyva." );
 
+	AccessModLog::Write( "Indulas: beszed inicializalas kezdodik." );
 	bool speechOk = AccessModSpeech::Init( s_gameDir.c_str() );
+	AccessModLog::Write( "Indulas: beszed inicializalas kesz, eredmeny=%d.", speechOk ? 1 : 0 );
 	if ( speechOk )
 	{
 		std::string reader = AccessModSpeech::ScreenReaderName();
@@ -3398,17 +3410,22 @@ void AccessMod_ClientInit()
 	s_autoOpenDelay = 3.5f;
 	s_autoOpenWaited = 0.0f;
 
+	AccessModLog::Write( "Indulas: accessmod.cfg futtatasa." );
 	ExecClientCmd( "exec accessmod.cfg", true );
+	AccessModLog::Write( "Indulas: accessmod.cfg kesz." );
 	// Automission alapból ki (kézi mód); csak mentett beállítás
 	// kapcsolhatja be, induláskor sosem indul magától.
 	if ( accessmod_automission.GetBool() )
 		s_autoMission.SetEnabled( true );
 	// Csendes frissítésellenőrzés: csak új verzió esetén szól, és
 	// akkor is csak értesít; telepíteni a felhasználó dönt.
+	AccessModLog::Write( "Indulas: frissitesellenorzes." );
 	CheckForUpdate( false );
 	// Felhasználói billentyűprofil: az alapértelmezett kötések után
 	// töltődik, így a saját kiosztás érvényesül.
+	AccessModLog::Write( "Indulas: billentyuprofil betoltese." );
 	LoadKeyProfile();
+	AccessModLog::Write( "Indulas: kliens inicializalas teljesen kesz." );
 }
 
 void AccessMod_ClientShutdown()

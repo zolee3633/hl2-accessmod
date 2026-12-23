@@ -35,10 +35,10 @@
 ;
 ; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
 ; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
-;   ISCC.exe /DMyAppVersion=0.10.1 installer\accessmod.iss
+;   ISCC.exe /DMyAppVersion=0.10.2 installer\accessmod.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.10.1"
+  #define MyAppVersion "0.10.2"
 #endif
 #define MyAppName "Half-Life 2 - AccessMod"
 #define MyAppPublisher "AccessMod projekt"
@@ -61,6 +61,11 @@ SolidCompression=yes
 WizardStyle=modern
 ; A mod mappa neve rögzített, a telepítő nem tesz hozzá verzió-almappát.
 DirExistsWarning=no
+; 0.10.2: ha a jatek fut frissiteskor, a DLL-ek zaroltak lehetnek.
+; Kerjuk az alkalmazasok bezarasat, es zarolt fajl eseten
+; ujrainditas utani csere tortenjen, ne maradjon vegyes DLL-keszlet.
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"
@@ -74,7 +79,16 @@ Name: "startmenuicon"; Description: "Start menü parancsikon létrehozása"; Gro
 ; A programfájlok felülíródnak frissítéskor, a felhasználói adatok nem:
 ; a billentyűprofil, a saját cfg, a mentések, a naplók és a biztonsági
 ; másolatok érintetlenek maradnak.
-Source: "..\dist\package\{#ModDirName}\*"; DestDir: "{app}"; Excludes: "cfg\accessmod.cfg,cfg\accessmod_keys.cfg,cfg\config.cfg,cfg\accessmod_latest_version.txt,save\*,backup\*,*.log"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\dist\package\{#ModDirName}\*"; DestDir: "{app}"; Excludes: "cfg\accessmod.cfg,cfg\accessmod_keys.cfg,cfg\config.cfg,cfg\accessmod_latest_version.txt,save\*,backup\*,*.log,bin\client.dll,bin\server.dll,bin\Tolk.dll,bin\nvdaControllerClient32.dll,bin\SAAPI32.dll,bin\dolapi32.dll"; Flags: recursesubdirs createallsubdirs ignoreversion
+; A DLL-ek kulon, restartreplace jelzovel: ha a futo jatek zarolja
+; oket, a csere ujrainditas utan tortenik meg, es a telepito
+; ujrainditast ker, igy nem marad regi+uj vegyes keszlet.
+Source: "..\dist\package\{#ModDirName}\bin\client.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
+Source: "..\dist\package\{#ModDirName}\bin\server.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
+Source: "..\dist\package\{#ModDirName}\bin\Tolk.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
+Source: "..\dist\package\{#ModDirName}\bin\nvdaControllerClient32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
+Source: "..\dist\package\{#ModDirName}\bin\SAAPI32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
+Source: "..\dist\package\{#ModDirName}\bin\dolapi32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
 ; Az alapértelmezett cfg csak első telepítéskor kerül be; frissítéskor
 ; a felhasználó saját beállításai maradnak érvényben.
 Source: "..\dist\package\{#ModDirName}\cfg\accessmod.cfg"; DestDir: "{app}\cfg"; Flags: onlyifdoesntexist ignoreversion
@@ -600,5 +614,22 @@ begin
     if not DirExists(AppDir + '\save') and DirExists(BackupDir + '\save') then
       CopyTree(BackupDir + '\save', AppDir + '\save');
     Log('AccessMod frissítés kész. Biztonsági mentés: ' + BackupDir);
+  end;
+  if CurStep = ssPostInstall then
+  begin
+    AppDir := ExpandConstant('{app}');
+    { 0.10.2: kulcsfajlok ellenorzese telepites utan. }
+    if (not FileExists(AppDir + '\bin\client.dll')) or
+       (not FileExists(AppDir + '\bin\server.dll')) or
+       (not FileExists(AppDir + '\bin\Tolk.dll')) or
+       (not FileExists(AppDir + '\gameinfo.txt')) then
+      MsgBox('Figyelem: a telepítés után hiányzik egy kulcsfájl ' +
+        '(bin\client.dll, bin\server.dll, bin\Tolk.dll vagy ' +
+        'gameinfo.txt) a mod mappájából: ' + AppDir + #13#10#13#10 +
+        'Zárd be a játékot, majd futtasd újra ezt a telepítőt. ' +
+        'Ha a hiba megmarad, jelezd vissza a telepítő verziójával.',
+        mbError, MB_OK)
+    else
+      Log('AccessMod telepites ellenorizve: client.dll, server.dll, Tolk.dll, gameinfo.txt megvan.');
   end;
 end;
