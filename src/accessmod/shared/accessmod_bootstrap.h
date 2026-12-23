@@ -45,8 +45,11 @@ namespace AccessModBootstrap
 		if ( modulePath[0] )
 		{
 			// ...\hl2_accessmod\bin\client.dll -> ...\hl2_accessmod\
-			strncpy( logPath, modulePath, MAX_PATH - 1 );
-			logPath[MAX_PATH - 1] = '\0';
+			// strncpy az SDK-ban makroval tiltott (use_Q_strncpy_instead).
+			size_t len = strlen( modulePath );
+			if ( len > MAX_PATH - 1 ) len = MAX_PATH - 1;
+			memcpy( logPath, modulePath, len );
+			logPath[len] = '\0';
 			char *slash = strrchr( logPath, '\\' );
 			if ( slash ) *slash = '\0';            // bin mappa
 			slash = strrchr( logPath, '\\' );
@@ -55,7 +58,8 @@ namespace AccessModBootstrap
 				MAX_PATH - strlen( logPath ) - 1 );
 		}
 		else
-			strncpy( logPath, "accessmod_bootstrap.log", MAX_PATH - 1 );
+			memcpy( logPath, "accessmod_bootstrap.log",
+				sizeof( "accessmod_bootstrap.log" ) );
 		FILE *f = fopen( logPath, "a" );
 		if ( !f )
 			return;
