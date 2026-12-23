@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Verziószám (pl. 0.11.0)"
+        description: "Verziószám (pl. 0.11.1)"
         required: false
-        default: "0.11.0"
+        default: "0.11.1"
   push:
     paths:
       - "src/**"
@@ -48,6 +48,7 @@ jobs:
         run: |
           python3 tests/test_mission_format.py
           python3 tests/test_scene_format.py
+          python3 tests/test_audio_config.py
 
   build:
     runs-on: windows-latest
@@ -73,7 +74,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ github.event.inputs.version }}"
-          if (-not $version) { $version = "0.11.0" }
+          if (-not $version) { $version = "0.11.1" }
           ./ci/build-windows.ps1 -Version $version
 
       - name: Eredmények feltöltése
@@ -92,7 +93,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = "${{ github.event.inputs.version }}"
-          if (-not $version) { $version = "0.11.0" }
+          if (-not $version) { $version = "0.11.1" }
           $tag = "v$version"
           $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".zip", ".exe" } | ForEach-Object { $_.FullName }
           gh release view $tag *> $null

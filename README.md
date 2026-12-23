@@ -701,3 +701,16 @@ akadályfigyelmeztetésekkel és B rész-lépésekkel. Kézi G/B/V/O/E az
 alap, automission opcionális. Zombine- és élőgránát-figyelmeztetés
 külön bemondással. Játékbeli teszt nélkül nem állítjuk, hogy
 végigjátszható.
+
+## Audio-előtöltés (0.11.1)
+
+A késve érkező játékhangok ellen a mod induláskor lefuttatja a
+`cfg/accessmod_audio.cfg` fájlt: `cl_forcepreload 1`,
+`sv_forcepreload 1`, `snd_async_fullyasync 0`,
+`snd_async_minsize 262144`, `snd_mixahead 0.1`, `snd_mix_async 1`,
+`snd_noextraupdate 0`, `snd_pitchquality 1`. A cél, hogy a pálya
+hangjai betöltéskor kerüljenek memóriába; ez hosszabb
+pályabetöltést okozhat. A fájlt a telepítő frissítéskor felülírja,
+a saját felülbírálás a `cfg/accessmod.cfg` fájlba írható, mert az
+az audio-konfiguráció után fut. Játékbeli teszt dönti el, javít-e a
+késésen.

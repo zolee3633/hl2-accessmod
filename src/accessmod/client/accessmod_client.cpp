@@ -3482,6 +3482,11 @@ void AccessMod_ClientInit()
 	s_autoOpenDelay = 3.5f;
 	s_autoOpenWaited = 0.0f;
 
+	// 0.11.1: konzervativ audio-elotoltes a kesve erkezo jatekhangok
+	// ellen. Kulon fajl, mert a telepito a felhasznaloi accessmod.cfg-t
+	// megorzi; az accessmod.cfg ezutan fut, igy a felhasznalo felulirhatja.
+	AccessModLog::Write( "Indulas: accessmod_audio.cfg futtatasa." );
+	ExecClientCmd( "exec accessmod_audio.cfg", true );
 	AccessModLog::Write( "Indulas: accessmod.cfg futtatasa." );
 	ExecClientCmd( "exec accessmod.cfg", true );
 	AccessModLog::Write( "Indulas: accessmod.cfg kesz." );
