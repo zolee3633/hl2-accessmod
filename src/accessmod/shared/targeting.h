@@ -177,6 +177,7 @@ namespace AccessModTarget
 
 	inline bool Eligible( const Candidate &cand )
 	{
+		if ( cand.className == "npc_grenade_frag" ) return false; // figyelmeztetés jár, T-célpont nem
 		if ( !cand.Alive() || cand.friendly || IsFriendlyClass( cand.className ) )
 			return false;
 		// Csak ellenség rögzíthető; küldetéscél is csak ellenségként.

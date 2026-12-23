@@ -392,6 +392,18 @@ namespace AccessModAction
 			EP1_ANN( "Elérted az első Zombine-támadást. A sprint célja teljesült; továbbmenni csak a teszt után érdemes." );
 			EP1_DONE( "Az első Zombine" );
 		}
+		if ( stepId == "ep1_c17_zombine_alagut" ) {
+			EP1_PH( PHASE_FLASHLIGHT, "Zseblámpa bekapcsolása az alagútban.", 0.8 );
+			EP1_ANN( "Harc: több Zombine az alagútban. T célpont távolsággal, iránnyal, életerővel. K harcsegítség. Támpont: vonatkocsi fedezék mögötted, Alyx melletted." );
+			EP1_NAV( "npc_alyx", "Alyx közelében maradva vezetlek, ő lő a megvilágított Zombine-okra." );
+			EP1_ANN( "Élő gránátnál azonnal hátrálj a vonatkocsihoz, vagy húzd el a gránátot jobb gombbal és dobd vissza bal gombbal." );
+			EP1_DONE( "Zombine-harc az alagútban" );
+		}
+		if ( stepId == "ep1_c17_biztonsagos_pont" ) {
+			EP1_NAV( "npc_alyx", "Alyxhoz vezetlek a biztonságos pontra, a hangyaleső-üreges terem előtt." );
+			EP1_ANN( "Biztonságos végpont: ellenőrizd életerődet H-val. A sprint célja teljesült." );
+			EP1_DONE( "Biztonságos pont" );
+		}
 		#undef EP1_NAV
 		#undef EP1_PH
 		#undef EP1_ANN
@@ -731,12 +743,9 @@ namespace AccessModAction
 			s.phases.push_back( Nav( cls == "-" ? "ladder" : cls,
 				"A fejtörő első pontjához, létrához vagy ládához "
 				"vezetlek.", name ) );
-			s.phases.push_back( Phase( PHASE_CLIMB,
-				"Mászás vagy felugrás próbája.", 2.5 ) );
-			s.phases.push_back( Phase( PHASE_JUMP_FORWARD,
-				"Ugrás előre a következő pontra.", 0.9 ) );
-			s.phases.push_back( Phase( PHASE_JUMP_DOWN,
-				"Leugrás a túloldalon.", 0.9 ) );
+			// Ismeretlen fejtörőnél nem ugrunk vakon: szakadék lehet.
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Ismeretlen fejtörő: nem ugrok vakon. O akadályt mond, V környezetet, F8 részletes segítséget ad.", 2.2 ) );
 			s.phases.push_back( Nav( "exit",
 				"A következő szakasz felé vezetlek." ) );
 		}
@@ -819,8 +828,9 @@ namespace AccessModAction
 		else if ( cat == AccessModScan::CAT_ENEMY ||
 			cat == AccessModScan::CAT_HAZARD )
 		{
-			s.phases.push_back( Nav( cls,
-				"Megközelítem: " + name + ". Vigyázz, veszélyes.", ent ) );
+			// Ellenséghez nem vezetünk oda automatikusan.
+			s.phases.push_back( Phase( PHASE_ANNOUNCE,
+				"Veszélyes cél kiválasztva: " + name + ". Nem megyek oda automatikusan.", 2.2 ) );
 			s.phases.push_back( Phase( PHASE_ANNOUNCE,
 				"Közel vagy hozzá: " + name + ". A T billentyű "
 				"célpontot rögzít, a K billentyű a harcsegítség "

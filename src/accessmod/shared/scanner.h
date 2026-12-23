@@ -365,7 +365,7 @@ namespace AccessModScan
 		if ( c.empty() || c == "player" || c == "worldspawn" )
 			return false;
 		if ( c == "npc_alyx" || c == "npc_barney" ||
-			c == "npc_kleiner" )
+			c == "npc_kleiner" || c == "npc_dog" )
 			return true; // történeti társ egészségértéktől függetlenül
 		if ( StartsWithStr( c, "npc_" ) )
 			return o.health > 0; // halott NPC nem érdekes

@@ -123,4 +123,30 @@
 		"combat"		"1"
 	}
 
+
+	"step"
+	{
+		"id"			"ep1_c17_zombine_alagut"
+		"title"			"Zombine-harc az alagútban"
+		"instruction"	"Az üveg betörése után oldalsó ajtón sötét alagútba érsz, több Zombine támad. Zseblámpával világíts rájuk, Alyx lő. T célpontot rögzít távolsággal, iránnyal és életerővel, K harcsegítség. Élő gránátnál a mod figyelmeztet: azonnal hátrálj a vonatkocsi fedezékébe, vagy húzd el a gránátot a gravitációs fegyver jobb gombjával és dobd vissza bal gombbal. Mozgatható tárgyakat is dobhatsz rájuk."
+		"hint1"			"A cél: túlélni és megtisztítani az első Zombine-alagutat."
+		"hint2"			"Támpontok: vonatkocsi fedezék mögötted, Alyx melletted, alagút előtted. V Alyx és ellenségek helyzetét mondja."
+		"hint3"			"Gránátfigyelmeztetésnél hátrálj. Ha elakadsz: H életerő, I diagnosztika, B rész-lépések, F12 kézi tovább."
+		"action"		"combat"
+		"target_class"	"npc_zombine"
+		"combat"		"1"
+	}
+
+	"step"
+	{
+		"id"			"ep1_c17_biztonsagos_pont"
+		"title"			"Biztonságos pont a Zombine-harc után"
+		"instruction"	"Az első Zombine-alagút megtisztítása után állj Alyx mellé, ellenőrizd életerődet H-val, töltsd újra fegyvered. Ez a sprint biztonságos végpontja, a hangyaleső-üreges terem előtt. Innen csak teszt és javítás után érdemes továbbmenni."
+		"hint1"			"A cél: Alyx mellett, biztonságban megállni."
+		"hint2"			"G Alyxhoz vezet, V környezetet mond, H életerőt."
+		"hint3"			"Ha még ellenség van: T célpont, K harcsegítség, gránátnál hátrálj a vonatkocsihoz."
+		"action"		"follow"
+		"target_class"	"npc_alyx"
+		"combat"		"0"
+	}
 }

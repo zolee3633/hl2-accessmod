@@ -20,7 +20,7 @@ int main()
 	assert( Compare( "v0.7.0", "0.6.0" ) > 0 );     // v előtag elfogadott
 	assert( Compare( "0.7.0-beta", "0.6.0" ) > 0 ); // utótag nem számít
 	assert( Compare( "nem-verzio", "0.6.0" ) == 0 ); // hibás adat: nem jelzünk
-	assert( IsNewer( "0.11.0", Current() ) );
+	assert( IsNewer( "99.0.0", Current() ) );
 	assert( !IsNewer( Current(), Current() ) );
 
 	// Verziófájl értelmezése.
