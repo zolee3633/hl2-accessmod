@@ -34,6 +34,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace AccessModNav
@@ -160,7 +161,9 @@ namespace AccessModNav
 	// távolság, ezért a költségnek legalább a távolságot kell
 	// tartalmaznia (a típusfelár ezt csak növeli, elfogadható marad).
 	inline PathResult FindPath( const Graph &graph, int startNode,
-		int goalNode, const std::vector<int> &blockedNodes )
+		int goalNode, const std::vector<int> &blockedNodes,
+		const std::vector<std::pair<int, int> > &blockedEdges =
+			std::vector<std::pair<int, int> >() )
 	{
 		PathResult result;
 		int n = graph.NodeCount();
@@ -209,6 +212,18 @@ namespace AccessModNav
 			{
 				int to = edges[i].to;
 				if ( blocked[(size_t)to] || closed[(size_t)to] )
+					continue;
+				// Kizárt élek (0.12.0): a szerver hull-trace-szel
+				// ellenőrzi a kész útvonal szakaszait; a játékos
+				// testével járhatatlan AI-linket (forgókapu, zárt
+				// ajtó, kerítés) kizárva újratervez, nem ugyanazt
+				// a járhatatlan utat adja vissza.
+				bool edgeBlocked = false;
+				for ( size_t b = 0; b < blockedEdges.size(); ++b )
+					if ( blockedEdges[b].first == current &&
+						blockedEdges[b].second == to )
+					{ edgeBlocked = true; break; }
+				if ( edgeBlocked )
 					continue;
 				float tentative = gScore[(size_t)current] + edges[i].cost;
 				if ( tentative < gScore[(size_t)to] )
@@ -693,8 +708,16 @@ namespace AccessModNav
 			if ( wp.kind == WP_NORMAL &&
 				m_waypointIndex + 1 < m_path.size() &&
 				dist2d <= 2.5f * m_unitsPerMeter &&
-				Dist2D( playerPos, m_path[m_waypointIndex + 1].pos ) <
-					dist2d )
+				( Dist2D( playerPos, m_path[m_waypointIndex + 1].pos ) <
+					dist2d ||
+				  // Elhaladtunk mellette: a játékos már a következő
+				  // szakasz irányában van az útponton túl, ne
+				  // forduljunk vissza érte (0.12.0).
+				  ( ( playerPos.x - wp.pos.x ) *
+					( m_path[m_waypointIndex + 1].pos.x - wp.pos.x ) +
+				    ( playerPos.y - wp.pos.y ) *
+					( m_path[m_waypointIndex + 1].pos.y - wp.pos.y ) > 0.0f &&
+				    dist2d <= 1.6f * m_unitsPerMeter ) ) )
 			{
 				AdvanceWaypoint( now, playerPos );
 				d.state = m_state;
@@ -735,17 +758,16 @@ namespace AccessModNav
 			float yawErr = AngleDiffDeg( desiredYaw, playerYawDeg );
 			d.hasDesiredYaw = true;
 			d.desiredYawDeg = desiredYaw;
-			d.forward = std::fabs( yawErr ) < 50.0f;
-			// Cel/utpont kozeleben lassitunk, hogy ne fussunk tul rajta.
-			d.walk = d.forward && dist2d < 2.5f * m_unitsPerMeter;
-			// Oldalirányú korrekció: ha a cél nem pontosan előttünk
-			// van, oldalazva is közelítünk, így nem csúszunk fal
-			// mentén az útpont mellé (0.9.9). Source yaw: a cél
-			// balra van, ha a szöghiba pozitív.
-			if ( d.forward && yawErr > 18.0f )
-				d.strafeLeft = true;
-			else if ( d.forward && yawErr < -18.0f )
-				d.strafeRight = true;
+			// 0.12.0: nincs oldalazó korrekció haladás közben.
+			// Az átlós előre+oldalazás teljes sebességgel fal
+			// mentén csúsztatta a karaktert, és az útpont körül
+			// keringett (vasútállomás-bolyongás). Helyette:
+			// előbb fordulunk a célra, csak utána indulunk;
+			// kanyarban és útpont közelében lassan (walk).
+			d.forward = std::fabs( yawErr ) < 35.0f;
+			d.walk = d.forward &&
+				( dist2d < 4.0f * m_unitsPerMeter ||
+				  std::fabs( yawErr ) > 12.0f );
 
 			// Bolyongás-észlelés (0.9.9): mozgunk, de a hátralévő
 			// távolság 7 másodperce nem csökken érdemben, vagy
@@ -759,9 +781,9 @@ namespace AccessModNav
 					m_bestRemainingMeters = remaining;
 					m_bestRemainingTime = now;
 				}
-				else if ( now - m_bestRemainingTime >= 7.0 &&
+				else if ( now - m_bestRemainingTime >= 5.0 &&
 					( remaining > m_bestRemainingMeters + 1.0f ||
-					  now - m_bestRemainingTime >= 12.0 ) )
+					  now - m_bestRemainingTime >= 9.0 ) )
 				{
 					m_bestRemainingMeters = remaining;
 					m_bestRemainingTime = now;
@@ -801,7 +823,9 @@ namespace AccessModNav
 				ResetAnchor( now, playerPos );
 				m_recoveries = 0;
 			}
-			else if ( now - m_anchorTime >= 2.5 )
+			else if ( now - m_anchorTime >= 1.6 &&
+				Dist2D( playerPos, m_anchorPos ) <
+					0.35f * m_unitsPerMeter )
 			{
 				++m_recoveries;
 				m_strafeRight = !m_strafeRight;

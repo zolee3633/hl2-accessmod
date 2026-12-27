@@ -64,6 +64,16 @@ int main()
 		blockedAll.push_back( 5 );
 		blockedAll.push_back( 6 );
 		assert( !FindPath( g, 0, 3, blockedAll ).found );
+		// Kizárt él (0.12.0 hull-ellenőrzés): a 1->2 él nélkül
+		// kerülő úton megy, nem ugyanazt adja vissza.
+		std::vector<std::pair<int, int> > blockedEdges;
+		blockedEdges.push_back( std::make_pair( 1, 2 ) );
+		PathResult edgeDetour = FindPath( g, 0, 3,
+			std::vector<int>(), blockedEdges );
+		assert( edgeDetour.found );
+		for ( size_t i = 1; i < edgeDetour.nodeIds.size(); ++i )
+			assert( !( edgeDetour.nodeIds[i - 1] == 1 &&
+				edgeDetour.nodeIds[i] == 2 ) );
 		// Pontok közötti útvonal a pontos céllal zárul.
 		PathResult pp = FindPathBetweenPoints( g, Vec3( 10, 10, 0 ),
 			Vec3( 820, 420, 0 ) );
@@ -382,9 +392,10 @@ int main()
 		// (szöghiba > 50), fordulás kell.
 		Decision d = c.Update( 0.1, Vec3( 0, 0, 0 ), 0.0f, false );
 		assert( !d.forward && d.hasDesiredYaw );
-		// Nézés 60 fok: szöghiba 30, előre + bal oldalazás.
+		// Nézés 60 fok: szöghiba 30, előre lassan, oldalazás
+		// nélkül (0.12.0: az átlós mozgás fal mentén csúsztatott).
 		d = c.Update( 0.2, Vec3( 0, 0, 0 ), 60.0f, false );
-		assert( d.forward && d.strafeLeft && !d.strafeRight );
+		assert( d.forward && d.walk && !d.strafeLeft && !d.strafeRight );
 		// Elakadás: stop -> hátralépés -> oldalazás -> ugrás.
 		c.BeginPlanning( Vec3( 2000, 0, 0 ), "cél", 10.0 );
 		std::vector<Waypoint> path2;

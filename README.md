@@ -702,6 +702,32 @@ alap, automission opcionális. Zombine- és élőgránát-figyelmeztetés
 külön bemondással. Játékbeli teszt nélkül nem állítjuk, hogy
 végigjátszható.
 
+## Odavezetés-javítás (0.12.0)
+
+A 2026-12-27-i visszajelzés („csak bolyong, szinte sehol nem találja a
+kiutat; a vasútállomásról nem lehet kijutni a kihallgatószobáig és onnan
+az ablakon") után kódból és a korábbi naplókból több gyökérokot javítottunk:
+
+- A szerver hull-trace-e eddig az NPC-ket is akadálynak számította
+  (MASK_SOLID), így a sorban álló utasok teste zárta el az útvonal
+  bekötését és egyszerűsítését. Most csak világ/ajtó/tárgy számít.
+- Az AI node-linkek NPC-knek készültek, átvezethettek forgókapun, zárt
+  ajtón, kerítésen. A kész útvonal minden szakaszát játékosméretű
+  hull-trace ellenőrzi; a járhatatlan élt kizárva újratervez a mod
+  (napló: „Odavezetes jarhatatlan AI-el kizarva").
+- Haladás közben nincs többé átlós előre+oldalazás (fal mentén
+  csúsztatott, útpont körül keringett): előbb fordul, kanyarban és
+  útpont közelében lassan halad.
+- Elakadás- és bolyongás-észlelés gyorsabb; elhaladt útpontért nem
+  fordul vissza.
+- Kézi G/B szkriptelt sor végén a küldetéslépés is továbblép (eddig
+  csak automissionben), és a rögzített célpontos vasútállomási
+  lépéseknél is a szkriptelt sor fut támpont-bemondással.
+
+Ez játékbeli teszt nélkül készült: a vasútállomás → kihallgatószoba →
+ablak útvonalat a tesztkártya szerint kell végigpróbálni, elakadáskor
+I diagnosztika + friss client/server log kell a pontosításhoz.
+
 ## Audio-előtöltés (0.11.1)
 
 A késve érkező játékhangok ellen a mod induláskor lefuttatja a

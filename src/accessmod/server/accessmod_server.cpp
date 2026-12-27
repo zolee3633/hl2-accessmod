@@ -494,10 +494,18 @@ static bool AccessMod_HasHullClearance( const Vector &from,
 	const Vector &to, CBasePlayer *pPlayer )
 {
 	trace_t tr;
-	UTIL_TraceHull( from, to, Vector( -16.0f, -16.0f, 0.0f ),
-		Vector( 16.0f, 16.0f, 72.0f ), MASK_SOLID, pPlayer,
-		COLLISION_GROUP_NONE, &tr );
-	return tr.fraction >= 0.99f;
+	// 0.12.0: MASK_SOLID az NPC-ket (CONTENTS_MONSTER) is tartalmazza,
+	// így a sorban álló utasok teste zárta el a bekötést/egyszerűsítést
+	// a vasútállomáson, pedig mellettük el lehet menni. Csak a
+	// világ/ajtó/mozgatható tárgy számít akadálynak, ember nem.
+	// A hull alja 18 egységgel feljebb van: a játékos ekkora
+	// lépcsőfokot átlép, a trace ne akadjon el minden küszöbön.
+	UTIL_TraceHull( from, to, Vector( -16.0f, -16.0f, 18.0f ),
+		Vector( 16.0f, 16.0f, 72.0f ),
+		CONTENTS_SOLID | CONTENTS_MOVEABLE | CONTENTS_WINDOW |
+			CONTENTS_GRATE,
+		pPlayer, COLLISION_GROUP_NONE, &tr );
+	return tr.fraction >= 0.99f && !tr.startsolid;
 }
 
 static void AccessMod_SendPathMessage( CBasePlayer *pPlayer,
@@ -675,7 +683,7 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 		{
 			for ( size_t d = 0; d < doors.size(); ++d )
 			{
-				if ( o.DistTo( doors[d] ) < 90.0f )
+				if ( o.DistTo( doors[d] ) < 64.0f )
 				{
 					kind = AccessModNav::WP_DOOR;
 					break;
@@ -784,8 +792,62 @@ static std::vector<AccessModNav::Waypoint> AccessMod_PlanAiPath(
 			pass == 0 ? "jatekos" : "cel", (int)cands.size(), linked );
 	}
 
-	AccessModNav::PathResult path = AccessModNav::FindPath( graph,
-		startNode, goalNode, std::vector<int>() );
+	// Közvetlen szakasz, ha a játékos teste átfér rajta: rövid
+	// céloknál ne kerüljünk node-ok felé (0.12.0).
+	if ( AccessMod_HasHullClearance(
+			Vector( start.x, start.y, start.z + 2.0f ),
+			Vector( goal.x, goal.y, goal.z + 2.0f ), pPlayer ) )
+		graph.AddEdge( startNode, goalNode,
+			start.DistTo( goal ) );
+
+	// 0.12.0: az AI-linkek NPC-knek készültek: átvezethetnek
+	// forgókapun, zárt (de nem LINK_OFF) ajtón, kerítésen, ugró/
+	// mászó kapcsolaton, ahol a játékos teste nem fér át. Ezért a
+	// kész útvonal minden szakaszát hull-trace-szel ellenőrizzük;
+	// a járhatatlan élt kizárva újratervezünk (legfeljebb 12 kör).
+	// Ajtó/létra útpontnál és nagy szintkülönbségnél nem zárunk ki:
+	// ott a kliens használ/mászik, a trace zárt ajtón fennakadna.
+	AccessModNav::PathResult path;
+	std::vector<std::pair<int, int> > blockedEdges;
+	for ( int attempt = 0; attempt < 12; ++attempt )
+	{
+		path = AccessModNav::FindPath( graph, startNode, goalNode,
+			std::vector<int>(), blockedEdges );
+		if ( !path.found || path.nodeIds.size() < 2 )
+			break;
+		bool replanned = false;
+		for ( size_t i = 1; i < path.nodeIds.size(); ++i )
+		{
+			int fromId = path.nodeIds[i - 1];
+			int toId = path.nodeIds[i];
+			const AccessModNav::Node &a = graph.GetNode( fromId );
+			const AccessModNav::Node &b = graph.GetNode( toId );
+			if ( a.kind == AccessModNav::WP_DOOR ||
+				b.kind == AccessModNav::WP_DOOR ||
+				a.kind == AccessModNav::WP_LADDER ||
+				b.kind == AccessModNav::WP_LADDER )
+				continue;
+			if ( fabsf( a.pos.z - b.pos.z ) > 56.0f )
+				continue; // lépcső/rampa: a hull fennakadna rajta
+			if ( !AccessMod_HasHullClearance(
+					Vector( a.pos.x, a.pos.y, a.pos.z + 2.0f ),
+					Vector( b.pos.x, b.pos.y, b.pos.z + 2.0f ),
+					pPlayer ) )
+			{
+				blockedEdges.push_back(
+					std::make_pair( fromId, toId ) );
+				AccessModLog::Write(
+					"Odavezetes jarhatatlan AI-el kizarva: "
+					"%.0f %.0f %.0f -> %.0f %.0f %.0f",
+					a.pos.x, a.pos.y, a.pos.z,
+					b.pos.x, b.pos.y, b.pos.z );
+				replanned = true;
+				break;
+			}
+		}
+		if ( !replanned )
+			break;
+	}
 	if ( !path.found || path.waypoints.size() < 2 )
 		return empty;
 	std::vector<AccessModNav::Waypoint> waypoints = path.waypoints;

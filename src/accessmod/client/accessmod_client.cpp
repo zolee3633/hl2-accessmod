@@ -791,6 +791,7 @@ static float s_navLastLog = 0.0f;
 static float s_navLastFrameTime = 0.0f;
 static std::string s_navStepId; // melyik kuldeteslepeshez indult az odavezetes
 static AccessModAction::Runner s_actionRunner;
+static std::string s_actionStepId; // melyik lepeshez indult a kezi akciosor (0.12.0)
 static float s_actionPhaseStarted = 0.0f;
 static bool s_actionUseSent = false;
 // Akadály-bemondás állapota (0.9.2).
@@ -1408,7 +1409,30 @@ static void StartActionPhase( float now )
 	s_actionUseSent = false;
 	StopNavMovement();
 	if ( !phase )
+	{
+		// 0.12.0: kézi G/B szkriptelt sor sikeres végén a
+		// küldetéslépés is lépjen tovább. Eddig csak az
+		// automission léptetett, kézi módban a következő G
+		// ugyanazt a lépést indította újra (körbejárás érzése).
+		if ( !s_autoMission.Running() && !s_actionRunner.Failed() &&
+			!s_actionStepId.empty() )
+		{
+			const AccessModMissionStep *cur =
+				AccessModMission::CurrentStep();
+			if ( cur && cur->id == s_actionStepId &&
+				AccessModMission::HasNextStep() )
+			{
+				AccessModLog::Write(
+					"Akciosor vege, lepes tovabb: %s",
+					s_actionStepId.c_str() );
+				s_actionStepId.clear();
+				AccessModMission::NextStep( false );
+				return;
+			}
+		}
+		s_actionStepId.clear();
 		return;
+	}
 	AccessModLog::Write( "Akciosegitseg fazis: %d/%d kind=%d cel=%s/%s",
 		(int)s_actionRunner.Index() + 1, (int)s_actionRunner.Count(),
 		phase->kind, phase->targetClass.c_str(),
@@ -1586,6 +1610,7 @@ static void StartAutomissionStep( float now )
 		step->action, step->targetClass, step->targetName, step->title );
 	s_actionNavFollow = step->action == "follow";
 	s_autoMissionStepId = step->id;
+	s_actionStepId.clear();
 	s_autoMissionStepActive = true;
 	std::string msg = s_actionRunner.Start( seq, now );
 	SpeakIfEnabled( "Automission: " + step->title + ". " + msg,
@@ -2279,9 +2304,12 @@ static void CC_NavToggle()
 		AccessModAction::Sequence seq = AccessModAction::Build(
 			step->id, step->action, step->targetClass,
 			step->targetName, step->title );
-		if ( seq.scripted && !seq.phases.empty() &&
-			!step->hasTargetPos )
+		if ( seq.scripted && !seq.phases.empty() )
 		{
+			// 0.12.0: rögzített célpontos szkriptelt lépésnél
+			// (vasútállomás első lépései) is a sor fusson:
+			// bemondja a támpontot és a végén lép a feladat.
+			s_actionStepId = step->id;
 			s_actionNavFollow = step->action == "follow";
 			std::string msg = s_actionRunner.Start( seq, now );
 			SpeakIfEnabled( msg,
@@ -2430,6 +2458,7 @@ static void CC_ContextAction()
 	if ( haveSelected )
 	{
 		seq = AccessModAction::SelectedSequence( selected );
+		s_actionStepId.clear();
 		s_actionNavFollow = AccessModScan::IsPersonClass(
 			selected.className ) ||
 			AccessModScan::Categorize( selected ) ==
@@ -2453,6 +2482,7 @@ static void CC_ContextAction()
 		{
 			seq = AccessModAction::Build( step->id, step->action,
 				step->targetClass, step->targetName, step->title );
+			s_actionStepId = step->id;
 			s_actionNavFollow = step->action == "follow";
 		}
 		else
