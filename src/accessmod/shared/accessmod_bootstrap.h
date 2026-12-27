@@ -70,10 +70,8 @@ namespace AccessModBootstrap
 		if ( GetFileAttributesExA( path, GetFileExInfoStandard, &data ) &&
 			!( data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) )
 		{
-			unsigned long long size =
-				( (unsigned long long)data.nFileSizeHigh << 32 ) |
-				data.nFileSizeLow;
-			fprintf( f, " %s=megvan(%llu)", name, size );
+			fprintf( f, " %s=megvan(%lu)", name,
+				(unsigned long)data.nFileSizeLow );
 		}
 		else
 			fprintf( f, " %s=HIANYZIK", name );
