@@ -27,6 +27,14 @@
 ;   - a felhasználói fájlokat nem írja felül (cfg\accessmod.cfg csak
 ;     akkor kerül be, ha még nincs; a billentyűprofil, a mentések és
 ;     a naplók érintetlenek), így a beállítások megmaradnak,
+;   - 0.12.1: ha a játék fut (zárolt DLL), a telepítő a másolás
+;     előtt magyar üzenettel leáll, és semmit nem módosít: nincs
+;     restartreplace, nincs kevert régi+új DLL-készlet, nincs
+;     kötelező újraindítás;
+;   - 0.12.1: a cfg\config.cfg-ből kiveszi a korábbi verzió által
+;     archivált snd_* hangbeállításokat (biztonsági mentés után),
+;     mert azok a játék indulásakor, még a mod naplózása előtt
+;     érvényesülhetnek;
 ;   - visszaállás az előző verzióra: a régi telepítő újrafuttatása,
 ;     szükség esetén a backup mappából a cfg/save fájlok visszamásolása
 ;     (részletek a README frissítési fejezetében).
@@ -35,10 +43,10 @@
 ;
 ; A fordításhoz a dist\package\hl2_accessmod mappának léteznie kell;
 ; ezt a ci\build-windows.ps1 készíti elő. Fordítás:
-;   ISCC.exe /DMyAppVersion=0.12.0 installer\accessmod.iss
+;   ISCC.exe /DMyAppVersion=0.12.1 installer\accessmod.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.12.0"
+  #define MyAppVersion "0.12.1"
 #endif
 #define MyAppName "Half-Life 2 - AccessMod"
 #define MyAppPublisher "AccessMod projekt"
@@ -61,10 +69,14 @@ SolidCompression=yes
 WizardStyle=modern
 ; A mod mappa neve rögzített, a telepítő nem tesz hozzá verzió-almappát.
 DirExistsWarning=no
-; 0.11.0: ha a jatek fut frissiteskor, a DLL-ek zaroltak lehetnek.
-; Kerjuk az alkalmazasok bezarasat, es zarolt fajl eseten
-; ujrainditas utani csere tortenjen, ne maradjon vegyes DLL-keszlet.
-CloseApplications=yes
+; 0.12.1: a jatekot NEM zarjuk be magunktol, es NINCS
+; restartreplace (ujrainditas utani csere) sem: az korabban
+; kevert regi+uj DLL-keszletet hagyhatott, ha a felhasznalo
+; ujrainditas elott inditotta a jatekot, es az log nelkuli
+; indulasi kilepest okozhatott. Ehelyett a telepito a masolas
+; elott ellenorzi, zarolt-e barmelyik DLL (futo jatek); ha igen,
+; egyertelmu magyar uzenettel leall, es semmit nem modosit.
+CloseApplications=no
 RestartApplications=no
 
 [Languages]
@@ -80,15 +92,16 @@ Name: "startmenuicon"; Description: "Start menü parancsikon létrehozása"; Gro
 ; a billentyűprofil, a saját cfg, a mentések, a naplók és a biztonsági
 ; másolatok érintetlenek maradnak.
 Source: "..\dist\package\{#ModDirName}\*"; DestDir: "{app}"; Excludes: "cfg\accessmod.cfg,cfg\accessmod_keys.cfg,cfg\config.cfg,cfg\accessmod_latest_version.txt,save\*,backup\*,*.log,bin\client.dll,bin\server.dll,bin\Tolk.dll,bin\nvdaControllerClient32.dll,bin\SAAPI32.dll,bin\dolapi32.dll"; Flags: recursesubdirs createallsubdirs ignoreversion
-; A DLL-ek kulon, restartreplace jelzovel: ha a futo jatek zarolja
-; oket, a csere ujrainditas utan tortenik meg, es a telepito
-; ujrainditast ker, igy nem marad regi+uj vegyes keszlet.
-Source: "..\dist\package\{#ModDirName}\bin\client.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
-Source: "..\dist\package\{#ModDirName}\bin\server.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
-Source: "..\dist\package\{#ModDirName}\bin\Tolk.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
-Source: "..\dist\package\{#ModDirName}\bin\nvdaControllerClient32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
-Source: "..\dist\package\{#ModDirName}\bin\SAAPI32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
-Source: "..\dist\package\{#ModDirName}\bin\dolapi32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace
+; A DLL-ek kulon sorokban, restartreplace NELKUL (0.12.1): zarolt
+; DLL eseten a PrepareToInstall mar a masolas elott leallitja a
+; telepitest, igy sosem marad regi+uj vegyes keszlet, es
+; ujrainditasra sincs szukseg.
+Source: "..\dist\package\{#ModDirName}\bin\client.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\dist\package\{#ModDirName}\bin\server.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\dist\package\{#ModDirName}\bin\Tolk.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\dist\package\{#ModDirName}\bin\nvdaControllerClient32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\dist\package\{#ModDirName}\bin\SAAPI32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\dist\package\{#ModDirName}\bin\dolapi32.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
 ; Az alapértelmezett cfg csak első telepítéskor kerül be; frissítéskor
 ; a felhasználó saját beállításai maradnak érvényben.
 Source: "..\dist\package\{#ModDirName}\cfg\accessmod.cfg"; DestDir: "{app}\cfg"; Flags: onlyifdoesntexist ignoreversion
@@ -109,6 +122,7 @@ var
   PreviousDir: String;
   PreviousVersion: String;
   BackupDir: String;
+  AudioLinesRemoved: Integer;
 
 function NormalizePath(P: String): String;
 begin
@@ -573,6 +587,129 @@ begin
     Result := Dst;
 end;
 
+
+{ --- 0.12.1: zarolt fajl ellenorzese masolas elott --- }
+
+{ CreateFileW: a meglevo fajlt irasra nyitjuk meg (OPEN_EXISTING,
+  tartalom nem valtozik). Ha a futo jatek betoltotte a DLL-t, az
+  iras megosztasi hiba miatt sikertelen: igy derul ki a zarolas
+  meg azelott, hogy egyetlen fajlt is felulirnank. }
+function CreateFileW(lpFileName: String; dwDesiredAccess: Cardinal;
+  dwShareMode: Cardinal; lpSecurityAttributes: Integer;
+  dwCreationDisposition: Cardinal; dwFlagsAndAttributes: Cardinal;
+  hTemplateFile: Integer): Integer;
+  external 'CreateFileW@kernel32.dll stdcall';
+function CloseHandle(hObject: Integer): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function IsFileLocked(Path: String): Boolean;
+var
+  H: Integer;
+begin
+  Result := False;
+  if not FileExists(Path) then
+    Exit;
+  { GENERIC_WRITE = $40000000, FILE_SHARE_READ = 1, OPEN_EXISTING = 3 }
+  H := CreateFileW(Path, $40000000, 1, 0, 3, 0, 0);
+  if H = -1 then
+    Result := True
+  else
+    CloseHandle(H);
+end;
+
+{ Ha barmelyik felulirando fajl zarolt/nem irhato, magyar hibauzenetet
+  ad vissza; kulonben ures szoveget. A DLL-keszlet minden tagjat
+  ellenorzi, hogy frissiteskor sosem maradjon kevert keszlet. }
+function LockedFilesMessage(AppDir: String): String;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  LockedList: String;
+begin
+  SetArrayLength(Names, 10);
+  Names[0] := 'bin\client.dll';
+  Names[1] := 'bin\server.dll';
+  Names[2] := 'bin\Tolk.dll';
+  Names[3] := 'bin\nvdaControllerClient32.dll';
+  Names[4] := 'bin\SAAPI32.dll';
+  Names[5] := 'bin\dolapi32.dll';
+  Names[6] := 'gameinfo.txt';
+  Names[7] := 'accessmod_version.txt';
+  Names[8] := 'cfg\accessmod_audio.cfg';
+  Names[9] := 'cfg\config.cfg';
+  LockedList := '';
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if IsFileLocked(AppDir + '\' + Names[I]) then
+      LockedList := LockedList + #13#10 + '  - ' + Names[I];
+  if LockedList = '' then
+    Result := ''
+  else
+    Result := 'A telepítés nem indult el, mert a következő fájlok ' +
+      'zároltak vagy nem írhatók (leggyakrabban azért, mert a játék ' +
+      'még fut):' + LockedList + #13#10#13#10 +
+      'Semmi nem változott: a jelenlegi AccessMod telepítésed ' +
+      'érintetlen, nem maradt félkész vagy kevert DLL-készlet.' +
+      #13#10#13#10 +
+      'Zárd be teljesen a Half-Life 2 AccessMod játékot (ha nem ' +
+      'látszik ablak, a Feladatkezelőben keresd a hl2.exe ' +
+      'folyamatot, és fejezd be), várj néhány másodpercet, majd ' +
+      'futtasd újra ezt a telepítőt. Újraindításra nincs szükség.';
+end;
+
+{ 0.12.1: a korabbi verzio (0.11.1) archivalt snd_* convarjai a
+  cfg\config.cfg-ben maradtak, es a motor azokat indulaskor, meg a
+  mod naplozasa elott ervenyesiti; a snd_mix_async 1 egyes gepeken
+  indulasi kilepest okozhat. Ezeket a sorokat kivesszuk (a
+  biztonsagi mentes mar elkeszult), a biztonsagos ertekeket az uj
+  accessmod_audio.cfg allitja be ujra. Visszateresi ertek: a
+  kivett sorok szama. }
+function CleanArchivedAudioConvars(AppDir: String): Integer;
+var
+  Keys: TArrayOfString;
+  Lines, Kept: TArrayOfString;
+  I, K: Integer;
+  Line, Lower, Key, NextChar: String;
+  Drop: Boolean;
+begin
+  Result := 0;
+  if not LoadStringsFromFile(AppDir + '\cfg\config.cfg', Lines) then
+    Exit;
+  SetArrayLength(Keys, 6);
+  Keys[0] := 'snd_mix_async';
+  Keys[1] := 'snd_noextraupdate';
+  Keys[2] := 'snd_pitchquality';
+  Keys[3] := 'snd_async_minsize';
+  Keys[4] := 'snd_async_fullyasync';
+  Keys[5] := 'snd_mixahead';
+  SetArrayLength(Kept, 0);
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    Line := Lines[I];
+    Lower := Lowercase(Trim(Line));
+    Drop := False;
+    for K := 0 to GetArrayLength(Keys) - 1 do
+    begin
+      Key := Keys[K];
+      if Copy(Lower, 1, Length(Key)) = Key then
+      begin
+        NextChar := Copy(Lower, Length(Key) + 1, 1);
+        if (NextChar = '') or (NextChar = ' ') or
+           (NextChar = #9) or (NextChar = '"') then
+          Drop := True;
+      end;
+    end;
+    if Drop then
+      Result := Result + 1
+    else
+    begin
+      SetArrayLength(Kept, GetArrayLength(Kept) + 1);
+      Kept[GetArrayLength(Kept) - 1] := Line;
+    end;
+  end;
+  if Result > 0 then
+    SaveStringsToFile(AppDir + '\cfg\config.cfg', Kept, False);
+end;
+
 { Telepítés előtt: ha a célmappában korábbi AccessMod van, biztonsági
   másolat készül. Hiba esetén a telepítés nem indul el, hogy a
   beállítások és mentések ne vesszenek el. }
@@ -583,6 +720,12 @@ begin
   Result := '';
   AppDir := WizardDirValue;
   BackupDir := '';
+  AudioLinesRemoved := 0;
+  { 0.12.1: eloszor a zarolas-ellenorzes, meg a biztonsagi mentes
+    elott, hogy zarolt DLL eseten tenyleg semmi ne valtozzon. }
+  Result := LockedFilesMessage(AppDir);
+  if Result <> '' then
+    Exit;
   if FileExists(AppDir + '\gameinfo.txt') or
      FileExists(AppDir + '\accessmod_version.txt') then
   begin
@@ -593,7 +736,14 @@ begin
         'indult el, a meglévő beállításaid és mentéseid érintetlenek. ' +
         'Ellenőrizd a mappa írhatóságát, majd futtasd újra a telepítőt.'
     else
+    begin
       Log('AccessMod frissítés: biztonsági mentés készült: ' + BackupDir);
+      { 0.12.1: archivalt snd_* sorok kivetele a config.cfg-bol,
+        a biztonsagi mentes elkeszulte utan. }
+      AudioLinesRemoved := CleanArchivedAudioConvars(AppDir);
+      Log('AccessMod: config.cfg-bol kivett archivalt hangbeallitasok: ' +
+        IntToStr(AudioLinesRemoved));
+    end;
   end;
 end;
 
@@ -646,8 +796,10 @@ begin
   end;
   SetArrayLength(Lines, GetArrayLength(Lines) + 1);
   Lines[GetArrayLength(Lines) - 1] :=
-    'Megjegyzes: ha a telepito ujrainditast kert (zarolt DLL), a csere ' +
-    'csak ujrainditas utan tortenik meg; addig ne inditsd a jatekot.';
+    'Megjegyzes: 0.12.1 ota a telepito zarolt DLL eseten nem telepit ' +
+    'reszlegesen, es ujrainditas utani csere sincs: a DLL-keszlet egyben ' +
+    'frissul. Config.cfg-bol kivett archivalt hangbeallitasok szama: ' +
+    IntToStr(AudioLinesRemoved) + '.';
   SaveStringsToFile(AppDir + '\accessmod_telepites_ellenorzes.txt', Lines, False);
 end;
 

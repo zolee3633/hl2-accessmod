@@ -10,6 +10,17 @@
 // keletkezik, a client.dll be sem toltodott (rossz mappa/parancsikon,
 // hianyzo/zarolt DLL, virusirto, motorhiba). Ha keletkezik, de
 // accessmod_client.log nem, a motor a PostInit elott all le.
+//
+// 0.12.1 erosites (a 0.12.0 utani log nelkuli kilepes miatt):
+//   - a sor tartalmazza a folyamat azonositojat (pid) is, igy a
+//     client/server sorok ugyanahhoz az inditashoz kothetok;
+//   - a betolteskor felsoroljuk a bin mappa DLL-keszletet
+//     (megvan-e es mekkora): a kevert/hianyos keszlet (pl. zarolt
+//     DLL miatt felbemaradt frissites) igy mar a bootstrapbol latszik;
+//   - ha a modgyoker nem irhato, tartalekkent a bin mappaba, majd a
+//     munkakonyvtarba probalunk irni, hogy valahol maradjon nyom.
+// A bootstrap szandekosan nem tolt be mas DLL-t es nem hiv motort:
+// csak fajlmuveletek, hogy maga ne lehessen a kilepes oka.
 #pragma once
 #include <cstdio>
 #include <cstring>
@@ -30,6 +41,45 @@ extern "C" std::FILE *fopen( const char *pPath, const char *pMode );
 
 namespace AccessModBootstrap
 {
+#ifdef _WIN32
+	// src masolasa dst-be, legfeljebb cap-1 karakter + lezaro nulla.
+	// (strncpy az SDK-ban makroval tiltott: use_Q_strncpy_instead.)
+	inline void CopyPath( char *dst, size_t cap, const char *src )
+	{
+		size_t len = strlen( src );
+		if ( len > cap - 1 ) len = cap - 1;
+		memcpy( dst, src, len );
+		dst[len] = '\0';
+	}
+
+	inline void AppendPath( char *dst, size_t cap, const char *suffix )
+	{
+		size_t used = strlen( dst );
+		if ( used < cap - 1 )
+			strncat( dst, suffix, cap - used - 1 );
+	}
+
+	// Egy fajl allapota a bootstrap sorhoz: "nev=megvan(12345)" vagy
+	// "nev=HIANYZIK". Csak GetFileAttributesEx, semmi betoltes.
+	inline void WriteFileState( FILE *f, const char *dir, const char *name )
+	{
+		char path[MAX_PATH];
+		CopyPath( path, MAX_PATH, dir );
+		AppendPath( path, MAX_PATH, name );
+		WIN32_FILE_ATTRIBUTE_DATA data;
+		if ( GetFileAttributesExA( path, GetFileExInfoStandard, &data ) &&
+			!( data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) )
+		{
+			unsigned long long size =
+				( (unsigned long long)data.nFileSizeHigh << 32 ) |
+				data.nFileSizeLow;
+			fprintf( f, " %s=megvan(%llu)", name, size );
+		}
+		else
+			fprintf( f, " %s=HIANYZIK", name );
+	}
+#endif
+
 	inline void WriteLine( const char *pDllName, const char *pVersion )
 	{
 #ifdef _WIN32
@@ -40,29 +90,44 @@ namespace AccessModBootstrap
 				GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 				(LPCSTR)&WriteLine, &hSelf ) && hSelf )
 			GetModuleFileNameA( hSelf, modulePath, MAX_PATH );
-		char logPath[MAX_PATH];
-		logPath[0] = '\0';
+
+		// ...\hl2_accessmod\bin\client.dll -> binDir=...\bin\,
+		// modDir=...\hl2_accessmod\
+		char binDir[MAX_PATH];
+		char modDir[MAX_PATH];
+		binDir[0] = '\0';
+		modDir[0] = '\0';
 		if ( modulePath[0] )
 		{
-			// ...\hl2_accessmod\bin\client.dll -> ...\hl2_accessmod\
-			// strncpy az SDK-ban makroval tiltott (use_Q_strncpy_instead).
-			size_t len = strlen( modulePath );
-			if ( len > MAX_PATH - 1 ) len = MAX_PATH - 1;
-			memcpy( logPath, modulePath, len );
-			logPath[len] = '\0';
-			char *slash = strrchr( logPath, '\\' );
-			if ( slash ) *slash = '\0';            // bin mappa
-			slash = strrchr( logPath, '\\' );
-			if ( slash ) *( slash + 1 ) = '\0';    // modgyoker, zaro perjellel
-			strncat( logPath, "accessmod_bootstrap.log",
-				MAX_PATH - strlen( logPath ) - 1 );
+			CopyPath( binDir, MAX_PATH, modulePath );
+			char *slash = strrchr( binDir, '\\' );
+			if ( slash ) *( slash + 1 ) = '\0';
+			CopyPath( modDir, MAX_PATH, binDir );
+			slash = strrchr( modDir, '\\' );
+			if ( slash ) *slash = '\0';
+			slash = strrchr( modDir, '\\' );
+			if ( slash ) *( slash + 1 ) = '\0';
 		}
-		else
-			memcpy( logPath, "accessmod_bootstrap.log",
-				sizeof( "accessmod_bootstrap.log" ) );
-		FILE *f = fopen( logPath, "a" );
+
+		char logPath[MAX_PATH];
+		FILE *f = NULL;
+		if ( modDir[0] )
+		{
+			CopyPath( logPath, MAX_PATH, modDir );
+			AppendPath( logPath, MAX_PATH, "accessmod_bootstrap.log" );
+			f = fopen( logPath, "a" );
+		}
+		if ( !f && binDir[0] )
+		{
+			CopyPath( logPath, MAX_PATH, binDir );
+			AppendPath( logPath, MAX_PATH, "accessmod_bootstrap.log" );
+			f = fopen( logPath, "a" );
+		}
+		if ( !f )
+			f = fopen( "accessmod_bootstrap.log", "a" );
 		if ( !f )
 			return;
+
 		time_t now = time( NULL );
 		struct tm tmv;
 		localtime_s( &tmv, &now );
@@ -71,8 +136,35 @@ namespace AccessModBootstrap
 		char exePath[MAX_PATH];
 		exePath[0] = '\0';
 		GetModuleFileNameA( NULL, exePath, MAX_PATH );
-		fprintf( f, "[%s] Bootstrap: %s betoltodott, verzio=%s, dll=%s, exe=%s\n",
-			stamp, pDllName, pVersion, modulePath, exePath );
+		fprintf( f,
+			"[%s] Bootstrap: %s betoltodott, verzio=%s, pid=%lu, dll=%s, exe=%s\n",
+			stamp, pDllName, pVersion,
+			(unsigned long)GetCurrentProcessId(), modulePath, exePath );
+		if ( binDir[0] )
+		{
+			fprintf( f, "[%s] Bootstrap DLL-keszlet (%s):", stamp, pDllName );
+			WriteFileState( f, binDir, "client.dll" );
+			WriteFileState( f, binDir, "server.dll" );
+			WriteFileState( f, binDir, "Tolk.dll" );
+			WriteFileState( f, binDir, "nvdaControllerClient32.dll" );
+			WriteFileState( f, binDir, "SAAPI32.dll" );
+			WriteFileState( f, binDir, "dolapi32.dll" );
+			fprintf( f, "\n" );
+		}
+		if ( modDir[0] )
+		{
+			fprintf( f, "[%s] Bootstrap modfajlok (%s):", stamp, pDllName );
+			WriteFileState( f, modDir, "gameinfo.txt" );
+			WriteFileState( f, modDir, "accessmod_version.txt" );
+			char cfgDir[MAX_PATH];
+			CopyPath( cfgDir, MAX_PATH, modDir );
+			AppendPath( cfgDir, MAX_PATH, "cfg\\" );
+			WriteFileState( f, cfgDir, "accessmod_audio.cfg" );
+			WriteFileState( f, cfgDir, "accessmod.cfg" );
+			WriteFileState( f, cfgDir, "config.cfg" );
+			fprintf( f, "\n" );
+		}
+		fflush( f );
 		fclose( f );
 #else
 		(void)pDllName; (void)pVersion;
