@@ -89,8 +89,7 @@ namespace AccessModBootstrap
 				(LPCSTR)&WriteLine, &hSelf ) && hSelf )
 			GetModuleFileNameA( hSelf, modulePath, MAX_PATH );
 
-		// ...\hl2_accessmod\bin\client.dll -> bootstrapBinDir=...\bin\,
-		// bootstrapModDir=...\hl2_accessmod\
+		// A DLL utvonalabol szamoljuk a bin es a modgyoker mappat.
 		char bootstrapBinDir[MAX_PATH];
 		char bootstrapModDir[MAX_PATH];
 		bootstrapBinDir[0] = '\0';
