@@ -89,35 +89,35 @@ namespace AccessModBootstrap
 				(LPCSTR)&WriteLine, &hSelf ) && hSelf )
 			GetModuleFileNameA( hSelf, modulePath, MAX_PATH );
 
-		// ...\hl2_accessmod\bin\client.dll -> binDir=...\bin\,
-		// modDir=...\hl2_accessmod\
-		char binDir[MAX_PATH];
-		char modDir[MAX_PATH];
-		binDir[0] = '\0';
-		modDir[0] = '\0';
+		// ...\hl2_accessmod\bin\client.dll -> bootstrapBinDir=...\bin\,
+		// bootstrapModDir=...\hl2_accessmod\
+		char bootstrapBinDir[MAX_PATH];
+		char bootstrapModDir[MAX_PATH];
+		bootstrapBinDir[0] = '\0';
+		bootstrapModDir[0] = '\0';
 		if ( modulePath[0] )
 		{
-			CopyPath( binDir, MAX_PATH, modulePath );
-			char *slash = strrchr( binDir, '\\' );
+			CopyPath( bootstrapBinDir, MAX_PATH, modulePath );
+			char *slash = strrchr( bootstrapBinDir, '\\' );
 			if ( slash ) *( slash + 1 ) = '\0';
-			CopyPath( modDir, MAX_PATH, binDir );
-			slash = strrchr( modDir, '\\' );
+			CopyPath( bootstrapModDir, MAX_PATH, bootstrapBinDir );
+			slash = strrchr( bootstrapModDir, '\\' );
 			if ( slash ) *slash = '\0';
-			slash = strrchr( modDir, '\\' );
+			slash = strrchr( bootstrapModDir, '\\' );
 			if ( slash ) *( slash + 1 ) = '\0';
 		}
 
 		char logPath[MAX_PATH];
 		FILE *f = NULL;
-		if ( modDir[0] )
+		if ( bootstrapModDir[0] )
 		{
-			CopyPath( logPath, MAX_PATH, modDir );
+			CopyPath( logPath, MAX_PATH, bootstrapModDir );
 			AppendPath( logPath, MAX_PATH, "accessmod_bootstrap.log" );
 			f = fopen( logPath, "a" );
 		}
-		if ( !f && binDir[0] )
+		if ( !f && bootstrapBinDir[0] )
 		{
-			CopyPath( logPath, MAX_PATH, binDir );
+			CopyPath( logPath, MAX_PATH, bootstrapBinDir );
 			AppendPath( logPath, MAX_PATH, "accessmod_bootstrap.log" );
 			f = fopen( logPath, "a" );
 		}
@@ -138,24 +138,24 @@ namespace AccessModBootstrap
 			"[%s] Bootstrap: %s betoltodott, verzio=%s, pid=%lu, dll=%s, exe=%s\n",
 			stamp, pDllName, pVersion,
 			(unsigned long)GetCurrentProcessId(), modulePath, exePath );
-		if ( binDir[0] )
+		if ( bootstrapBinDir[0] )
 		{
 			fprintf( f, "[%s] Bootstrap DLL-keszlet (%s):", stamp, pDllName );
-			WriteFileState( f, binDir, "client.dll" );
-			WriteFileState( f, binDir, "server.dll" );
-			WriteFileState( f, binDir, "Tolk.dll" );
-			WriteFileState( f, binDir, "nvdaControllerClient32.dll" );
-			WriteFileState( f, binDir, "SAAPI32.dll" );
-			WriteFileState( f, binDir, "dolapi32.dll" );
+			WriteFileState( f, bootstrapBinDir, "client.dll" );
+			WriteFileState( f, bootstrapBinDir, "server.dll" );
+			WriteFileState( f, bootstrapBinDir, "Tolk.dll" );
+			WriteFileState( f, bootstrapBinDir, "nvdaControllerClient32.dll" );
+			WriteFileState( f, bootstrapBinDir, "SAAPI32.dll" );
+			WriteFileState( f, bootstrapBinDir, "dolapi32.dll" );
 			fprintf( f, "\n" );
 		}
-		if ( modDir[0] )
+		if ( bootstrapModDir[0] )
 		{
 			fprintf( f, "[%s] Bootstrap modfajlok (%s):", stamp, pDllName );
-			WriteFileState( f, modDir, "gameinfo.txt" );
-			WriteFileState( f, modDir, "accessmod_version.txt" );
+			WriteFileState( f, bootstrapModDir, "gameinfo.txt" );
+			WriteFileState( f, bootstrapModDir, "accessmod_version.txt" );
 			char cfgDir[MAX_PATH];
-			CopyPath( cfgDir, MAX_PATH, modDir );
+			CopyPath( cfgDir, MAX_PATH, bootstrapModDir );
 			AppendPath( cfgDir, MAX_PATH, "cfg\\" );
 			WriteFileState( f, cfgDir, "accessmod_audio.cfg" );
 			WriteFileState( f, cfgDir, "accessmod.cfg" );
