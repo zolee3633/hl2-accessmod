@@ -648,8 +648,7 @@ begin
       'zároltak vagy nem írhatók (leggyakrabban azért, mert a játék ' +
       'még fut):' + LockedList + #13#10#13#10 +
       'Semmi nem változott: a jelenlegi AccessMod telepítésed ' +
-      'érintetlen, nem maradt félkész vagy kevert DLL-készlet.' +
-      #13#10#13#10 +
+      'érintetlen, nem maradt félkész vagy kevert DLL-készlet.' + #13#10#13#10 +
       'Zárd be teljesen a Half-Life 2 AccessMod játékot (ha nem ' +
       'látszik ablak, a Feladatkezelőben keresd a hl2.exe ' +
       'folyamatot, és fejezd be), várj néhány másodpercet, majd ' +
